@@ -1,0 +1,75 @@
+package objetos;
+
+import java.util.List;
+
+public final class BancoMotivos {
+    private BancoMotivos() {
+    }
+
+    public static List<Motivo> iniciales() {
+        return List.of(
+            new Motivo(101, "Dificultad respiratoria severa", 1, 1),
+            new Motivo(102, "Coloración azul en piel", 1, 2),
+            new Motivo(103, "Frialdad generalizada", 1, 3),
+            new Motivo(104, "Traumatismos severos múltiples", 1, 4),
+            new Motivo(105, "Quemaduras en todo el cuerpo", 1, 5),
+            new Motivo(106, "Pérdida de miembro u órgano", 1, 6),
+            new Motivo(107, "Hemorragia masiva", 1, 7),
+            new Motivo(108, "Trabajo de parto expulsivo", 1, 8),
+            new Motivo(109, "Abuso sexual", 1, 9),
+            new Motivo(201, "Alteración aguda de signos vitales", 2, 1),
+            new Motivo(202, "Estado convulsivo", 2, 2),
+            new Motivo(203, "Deficiencia respiratoria moderada", 2, 3),
+            new Motivo(204, "Crisis hipertensiva", 2, 4),
+            new Motivo(205, "Diabetes descompensada", 2, 5),
+            new Motivo(206, "Dolor torácico", 2, 6),
+            new Motivo(207, "Trauma severo", 2, 7),
+            new Motivo(208, "Quemadura de II grado", 2, 8),
+            new Motivo(209, "Riesgo de pérdida de miembro u órgano", 2, 9),
+            new Motivo(210, "Fractura", 2, 10),
+            new Motivo(211, "Hemorragia digestiva", 2, 11),
+            new Motivo(212, "Sangrado vaginal en embarazadas", 2, 12),
+            new Motivo(213, "Trabajo de parto", 2, 13),
+            new Motivo(214, "Abuso sexual antiguo", 2, 14),
+            new Motivo(215, "Agitación psicomotora", 2, 15),
+            new Motivo(216, "Ingestión de sustancias tóxicas o envenenamiento", 2, 16),
+            new Motivo(217, "Dolor agudo", 2, 17),
+            new Motivo(301, "Fiebre mayor 38.5°C", 3, 1),
+            new Motivo(302, "Vértigo severo", 3, 2),
+            new Motivo(303, "Dificultad respiratoria leve", 3, 3),
+            new Motivo(304, "Vómito y diarrea con deshidratación", 3, 4),
+            new Motivo(305, "Síntomas asociados a diálisis", 3, 5),
+            new Motivo(306, "Dolor moderado de menos de 24 horas", 3, 6),
+            new Motivo(307, "Trauma moderado", 3, 7),
+            new Motivo(308, "Quemadura I o II", 3, 8),
+            new Motivo(309, "Sangrado no moderado", 3, 9),
+            new Motivo(310, "Reacción alérgica con brote generalizado", 3, 10),
+            new Motivo(311, "Todo Evento en Salud Pública que consulte", 3, 11),
+            new Motivo(401, "Fiebre mayor 38.5°C", 4, 1),
+            new Motivo(402, "Tos y congestión", 4, 2),
+            new Motivo(403, "Faringitis o amigdalitis", 4, 3),
+            new Motivo(404, "Vómito y diarrea sin deshidratación", 4, 4),
+            new Motivo(405, "Dolor leve", 4, 5),
+            new Motivo(406, "Dolor moderado de más de 24 horas", 4, 6),
+            new Motivo(407, "Trauma leve", 4, 7),
+            new Motivo(408, "Signos de infección local", 4, 8),
+            new Motivo(409, "Ardor al orinar", 4, 9),
+            new Motivo(410, "Enfermedad venérea aguda", 4, 10),
+            new Motivo(411, "Ansiedad y depresión", 4, 11),
+            new Motivo(412, "Cólico menstrual", 4, 12),
+            new Motivo(501, "Síntomas agudos que no comprometan el estado general", 5, 1),
+            new Motivo(502, "Dolor de cabeza crónico", 5, 2),
+            new Motivo(503, "Tos crónica", 5, 3),
+            new Motivo(504, "Incontinencia", 5, 4),
+            new Motivo(505, "Diarrea crónica", 5, 5),
+            new Motivo(506, "Estreñimiento", 5, 6),
+            new Motivo(507, "Dolor abdominal crónico", 5, 7),
+            new Motivo(508, "Dolor postraumático leve", 5, 8),
+            new Motivo(509, "Dermatitis", 5, 9),
+            new Motivo(510, "Estrés emocional", 5, 10),
+            new Motivo(511, "Enfermedades crónicas", 5, 11),
+            new Motivo(512, "Formulación de medicamentos", 5, 12),
+            new Motivo(513, "Lectura de exámenes", 5, 13)
+        );
+    }
+}
