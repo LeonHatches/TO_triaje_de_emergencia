@@ -1,0 +1,71 @@
+package app;
+
+import controlador.AtencionController;
+import controlador.PacienteController;
+import controlador.TriajeController;
+import excepciones.PersistenciaException;
+import interfaz.BuscarPacientes;
+import interfaz.Dialogos;
+import interfaz.ListaPacientes;
+import interfaz.PanelIngresarPaciente;
+import interfaz.PantallaBienvenida;
+import interfaz.VentanaPrincipal;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import javax.swing.SwingUtilities;
+import persistencia.AtencionesSQLite;
+import persistencia.BaseSQLite;
+import persistencia.PacientesSQLite;
+import persistencia.TriajeSQLite;
+import servicio.ColaAtencionTreap;
+import servicio.EventosTriaje;
+import servicio.PrioridadTriaje;
+import servicio.ServicioAtencion;
+import servicio.ServicioPacientes;
+import servicio.ServicioTriaje;
+
+public final class Aplicacion {
+    private static final Logger LOG = Logger.getLogger(Aplicacion.class.getName());
+
+    private Aplicacion() {
+    }
+
+    public static void main(String[] args) {
+        try {
+            Path predeterminada = Path.of(System.getProperty("user.home"), ".sistema-triaje", "triaje.sqlite");
+            var base = new BaseSQLite(Path.of(System.getProperty("triaje.db", predeterminada.toString())));
+            var pacientes = new PacientesSQLite(base);
+            var atenciones = new AtencionesSQLite(base);
+            var eventos = new EventosTriaje();
+            var reloj = Clock.systemDefaultZone();
+            var servicioPacientes = new ServicioPacientes(pacientes, atenciones);
+            var servicioTriaje = new ServicioTriaje(pacientes, new TriajeSQLite(base),
+                    new ColaAtencionTreap(PrioridadTriaje.POR_URGENCIA), eventos, reloj);
+            var servicioAtencion = new ServicioAtencion(atenciones, eventos, reloj);
+            var motivos = servicioTriaje.motivos();
+
+            SwingUtilities.invokeLater(() -> {
+                var bienvenida = new PantallaBienvenida(() -> {
+                    var ingreso = new PanelIngresarPaciente(motivos);
+                    var lista = new ListaPacientes();
+                    var busqueda = new BuscarPacientes();
+                    var ventana = new VentanaPrincipal(ingreso, lista, busqueda);
+                    new PacienteController(servicioPacientes, servicioTriaje, eventos, ingreso, busqueda);
+                    var controladorAtencion = new AtencionController(servicioAtencion, ventana);
+                    var controladorTriaje = new TriajeController(servicioTriaje, eventos, lista, controladorAtencion::mostrar);
+                    ventana.alMostrarCola(controladorTriaje::actualizar);
+                    ventana.setVisible(true);
+                    controladorTriaje.actualizar();
+                });
+                bienvenida.setVisible(true);
+            });
+        } catch (PersistenciaException | InvalidPathException ex) {
+            LOG.log(Level.SEVERE, "Falló la inicialización del sistema.", ex);
+            SwingUtilities.invokeLater(() -> Dialogos.advertir(null,
+                    "No se pudo abrir la base de datos local. Comprueba la ruta y sus permisos de escritura."));
+        }
+    }
+}
