@@ -1,7 +1,5 @@
 package objetos;
 
-import excepciones.OperacionInvalidaException;
-
 public final class Paciente implements Comparable<Paciente> {
     private final String nombre;
     private final String apellidos;
@@ -12,10 +10,7 @@ public final class Paciente implements Comparable<Paciente> {
     public Paciente(String nombre, String apellidos, int edad, String domicilio, String dni) {
         this.nombre = Validacion.texto(nombre, "Nombre");
         this.apellidos = Validacion.texto(apellidos, "Apellidos");
-        if (edad < 0 || edad > 130) {
-            throw new OperacionInvalidaException("La edad debe estar entre 0 y 130 años.");
-        }
-        this.edad = edad;
+        this.edad = Validacion.edad(edad);
         this.domicilio = Validacion.texto(domicilio, "Domicilio");
         this.dni = Validacion.dni(dni);
     }

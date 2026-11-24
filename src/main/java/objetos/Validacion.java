@@ -21,6 +21,21 @@ public final class Validacion {
         return dni;
     }
 
+    public static int edad(String valor) {
+        try {
+            return edad(Integer.parseInt(texto(valor, "Edad")));
+        } catch (NumberFormatException ex) {
+            throw new OperacionInvalidaException("La edad debe ser un número entero.");
+        }
+    }
+
+    static int edad(int años) {
+        if (años < 0 || años > 130) {
+            throw new OperacionInvalidaException("La edad debe estar entre 0 y 130 años.");
+        }
+        return años;
+    }
+
     public static <T> T requerido(T dato, String mensaje) {
         if (dato == null) {
             throw new OperacionInvalidaException(mensaje);
