@@ -1,254 +1,411 @@
 package interfaz;
 
 import java.awt.*;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import javax.swing.*;
-import javax.swing.border.EmptyBorder;
-import javax.swing.border.LineBorder;
 import objetos.Motivo;
 import objetos.Paciente;
+import static interfaz.TemaVisual.*;
 
 public final class PanelIngresarPaciente extends JPanel {
-    public record Formulario(String nombre, String apellidos, String edad, String domicilio, String dni,
-                             Integer motivo) {}
+    public enum Campo {
+        NOMBRES("Nombres"), APELLIDOS("Apellidos"), EDAD("Edad"), DOMICILIO("Domicilio"), MOTIVO("Motivo de atención");
 
-    private final JTextField campoBuscarDni = new JTextField(10);
-    private final JTextField campoNombre = new JTextField();
-    private final JTextField campoApellido = new JTextField();
-    private final JTextField campoEdad = new JTextField();
-    private final JTextField campoDomicilio = new JTextField();
-    private final JTextField campoDni = new JTextField();
-    private final JComboBox<Motivo> comboMotivo = new JComboBox<>();
-    private final JButton btnBuscar = new JButton("Buscar");
-    private final JButton botonRegistrar = new JButton("Registrar paciente");
-    private final JLabel tituloBienvenida = new JLabel("BIENVENIDO AL SISTEMA CLÍNICO");
-    private final JLabel labelNombre, labelApellido, labelEdad, labelDomicilio, labelDniFormulario, labelMotivo;
+        private final String etiqueta;
+        Campo(String etiqueta) { this.etiqueta = etiqueta; }
+    }
 
-    public PanelIngresarPaciente(List<Motivo> motivos) {
-        setBackground(Color.decode("#E6F4F7"));
-        setLayout(new GridBagLayout());
-        setBorder(new EmptyBorder(30, 30, 30, 30));
+    public record Formulario(String nombre, String apellidos, String edad, String domicilio, String dni, Integer motivo) {}
+    private enum Estado { INICIAL, NUEVO, REGISTRADO }
+    private record Entrada(JComponent control, JLabel error) {}
 
-        GridBagConstraints gbc = new GridBagConstraints();
-        gbc.insets = new Insets(8, 8, 8, 8);
-        gbc.fill = GridBagConstraints.HORIZONTAL;
-        gbc.anchor = GridBagConstraints.NORTH;
-        gbc.weightx = 1;
-        gbc.weighty = 0;
+    private final CampoDni dni = new CampoDni();
+    private final JTextField nombres = new JTextField();
+    private final JTextField apellidos = new JTextField();
+    private final JTextField edad = new JTextField(10);
+    private final JTextField domicilio = new JTextField();
+    private final JComboBox<Motivo> motivos;
+    private final Map<Campo, Entrada> entradas = new EnumMap<>(Campo.class);
+    private final EnumSet<Campo> revisados = EnumSet.noneOf(Campo.class);
+    private final JButton buscar = boton("Buscar", "search", true);
+    private final JButton cancelar = boton("Cancelar", null, false);
+    private final JButton enviar = boton("Registrar paciente", "user-round-plus", true);
+    private final JLabel estadoIdentidad = insignia("", SECUNDARIO, LECTURA, BORDE);
+    private final JLabel tecla = insignia("Enter", SECUNDARIO, SUPERFICIE, BORDE);
+    private final JLabel ayudaBuscar = texto("para buscar", 12, AYUDA);
+    private final JLabel ayudaPie = texto("", 12, AYUDA);
+    private final JLabel tituloDatos = destacado("Datos personales", 13, PETROLEO);
+    private final JLabel tituloMotivo = destacado("Motivo de atención", 13, PETROLEO);
+    private final JPanel clasificacion = panel(new BorderLayout(), LECTURA);
+    private final JPanel mensajes = columna(SUPERFICIE);
 
-        // Título principal
-        tituloBienvenida.setFont(new Font("Tahoma", Font.BOLD, 32));
-        tituloBienvenida.setForeground(Color.decode("#018ABE"));
-        tituloBienvenida.setHorizontalAlignment(SwingConstants.CENTER);
-        tituloBienvenida.setBorder(new EmptyBorder(10, 0, 20, 0));
-        gbc.gridx = 0;
-        gbc.gridy = 0;
-        gbc.gridwidth = GridBagConstraints.REMAINDER;
-        add(tituloBienvenida, gbc);
+    private Consumer<Formulario> guardar = formulario -> {};
+    private Function<Formulario, Map<Campo, String>> validar = formulario -> Map.of();
+    private Runnable alVerCola = () -> {};
+    private Estado estado = Estado.INICIAL;
+    private boolean ocupado;
+    private boolean reconfigurando;
+    private int posicion;
+    private String avisoDni;
 
-        // Panel para buscar paciente por DNI
-        gbc.gridy = 1;
-        JPanel panelSuperior = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 0));
-        panelSuperior.setBackground(Color.decode("#E6F4F7"));
-        JLabel labelDniBuscar = new JLabel("DNI:");
-        labelDniBuscar.setFont(new Font("Tahoma", Font.BOLD, 16));
-        labelDniBuscar.setForeground(Color.decode("#018ABE"));
-        campoBuscarDni.setFont(new Font("Tahoma", Font.PLAIN, 15));
-        campoBuscarDni.setPreferredSize(new Dimension(120, 32));
-        estiloBoton(btnBuscar);
-        btnBuscar.setPreferredSize(new Dimension(100, 32));
-        panelSuperior.add(labelDniBuscar);
-        panelSuperior.add(campoBuscarDni);
-        panelSuperior.add(btnBuscar);
-        gbc.gridx = 0;
-        gbc.gridwidth = 2;
-        add(panelSuperior, gbc);
+    public PanelIngresarPaciente(List<Motivo> catalogo) {
+        super(new BorderLayout());
+        setBackground(LIENZO);
+        add(cabecera("Admisión"), BorderLayout.NORTH);
 
-        // Combo para motivos de consulta
-        comboMotivo.setBackground(Color.WHITE);
-        comboMotivo.setForeground(Color.DARK_GRAY);
-        comboMotivo.setFont(new Font("Tahoma", Font.PLAIN, 13));
-        comboMotivo.setBorder(new LineBorder(Color.decode("#018ABE"), 2, true));
+        motivos = new JComboBox<>(catalogo.toArray(Motivo[]::new));
+        motivos.setRenderer(new MotivoRenderer());
+        motivos.setMaximumRowCount(9);
+        motivos.setPreferredSize(new Dimension(355, 40));
+        motivos.setMinimumSize(new Dimension(170, 35));
+        motivos.getAccessibleContext().setAccessibleName("Motivo de atención");
+        edad.putClientProperty("JTextField.trailingComponent", sufijoEdad());
 
-        for (Motivo motivo : motivos) {
-            comboMotivo.addItem(motivo);
-        }
-        comboMotivo.setRenderer(new DefaultListCellRenderer() {
-            @Override
-            public Component getListCellRendererComponent(JList<?> lista, Object valor, int indice,
-                                                          boolean seleccionado, boolean enfocado) {
-                Object texto = valor;
-                if (valor instanceof Motivo motivo) {
-                    texto = "%s (T%d, P%d)".formatted(motivo.descripcion(), motivo.triaje(), motivo.prioridad());
+        JPanel formulario = superficie(new BorderLayout());
+        JPanel filas = columna(null);
+        filas.add(identificacion());
+        filas.add(mensajes);
+        filas.add(datosPersonales());
+        filas.add(motivoAtencion());
+        filas.add(pie());
+        formulario.add(filas);
+
+        JPanel lienzo = new PanelDesplazable(new BorderLayout(), LIENZO);
+        lienzo.setBorder(margen(32, 32, 30, 32));
+        lienzo.add(formulario, BorderLayout.NORTH);
+        JScrollPane desplazamiento = scroll(lienzo);
+        desplazamiento.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        add(desplazamiento);
+
+        cancelar.addActionListener(e -> limpiarFormulario());
+        enviar.addActionListener(e -> enviar());
+        for (var entrada : entradas.entrySet()) {
+            Campo campo = entrada.getKey();
+            JComponent control = entrada.getValue().control();
+            control.addFocusListener(new FocusAdapter() {
+                @Override public void focusLost(FocusEvent e) {
+                    if (estado != Estado.INICIAL && control.isEnabled() &&
+                            (!(control instanceof JTextField texto) || texto.isEditable())) {
+                        revisados.add(campo);
+                        actualizar();
+                    }
                 }
-                return super.getListCellRendererComponent(lista, texto, indice, seleccionado, enfocado);
+            });
+            if (control instanceof JTextField texto) {
+                escuchar(texto, this::actualizar);
+                texto.addActionListener(e -> enviar());
+            }
+        }
+        motivos.addActionListener(e -> {
+            if (motivos.getSelectedItem() != null) revisados.add(Campo.MOTIVO);
+            actualizar();
+        });
+        escuchar(dni, () -> {
+            if (avisoDni != null) {
+                avisoDni = null;
+                actualizar();
             }
         });
-        comboMotivo.setSelectedIndex(-1);
-
-        int fila = 2;
-        // Etiquetas y campos para datos personales
-        labelNombre = new JLabel("Nombre:");
-        labelNombre.setFont(new Font("Tahoma", Font.BOLD, 15));
-        labelNombre.setForeground(Color.decode("#018ABE"));
-        campoNombre.setFont(new Font("Tahoma", Font.PLAIN, 15));
-        addCampo(labelNombre, campoNombre, gbc, fila++);
-
-        labelApellido = new JLabel("Apellido:");
-        labelApellido.setFont(new Font("Tahoma", Font.BOLD, 15));
-        labelApellido.setForeground(Color.decode("#018ABE"));
-        campoApellido.setFont(new Font("Tahoma", Font.PLAIN, 15));
-        addCampo(labelApellido, campoApellido, gbc, fila++);
-
-        labelEdad = new JLabel("Edad:");
-        labelEdad.setFont(new Font("Tahoma", Font.BOLD, 15));
-        labelEdad.setForeground(Color.decode("#018ABE"));
-        campoEdad.setFont(new Font("Tahoma", Font.PLAIN, 15));
-        addCampo(labelEdad, campoEdad, gbc, fila++);
-
-        labelDomicilio = new JLabel("Domicilio:");
-        labelDomicilio.setFont(new Font("Tahoma", Font.BOLD, 15));
-        labelDomicilio.setForeground(Color.decode("#018ABE"));
-        campoDomicilio.setFont(new Font("Tahoma", Font.PLAIN, 15));
-        addCampo(labelDomicilio, campoDomicilio, gbc, fila++);
-
-        labelDniFormulario = new JLabel("DNI:");
-        labelDniFormulario.setFont(new Font("Tahoma", Font.BOLD, 15));
-        labelDniFormulario.setForeground(Color.decode("#018ABE"));
-        campoDni.setFont(new Font("Tahoma", Font.PLAIN, 15));
-        addCampo(labelDniFormulario, campoDni, gbc, fila++);
-
-        labelMotivo = new JLabel("Motivo:");
-        labelMotivo.setFont(new Font("Tahoma", Font.BOLD, 15));
-        labelMotivo.setForeground(Color.decode("#018ABE"));
-        comboMotivo.setFont(new Font("Tahoma", Font.PLAIN, 15));
-        gbc.gridx = 0;
-        gbc.gridy = fila;
-        gbc.gridwidth = 1;
-        add(labelMotivo, gbc);
-
-        gbc.gridx = 1;
-        add(comboMotivo, gbc);
-
-        fila++;
-
-        // Botón para registrar paciente
-        estiloBoton(botonRegistrar);
-        botonRegistrar.setFont(new Font("Tahoma", Font.BOLD, 15));
-        botonRegistrar.setPreferredSize(new Dimension(180, 38));
-        gbc.gridx = 0;
-        gbc.gridy = fila;
-        gbc.gridwidth = 2;
-        add(botonRegistrar, gbc);
-        gbc.gridx = 0;
-        gbc.gridy = ++fila;
-        gbc.weighty = 1; // Rellena el espacio restante abajo
-        add(Box.createVerticalGlue(), gbc);
-
-        // Oculta los campos al inicio
-        setCamposVisibles(false);
-
-        campoDni.setEditable(false);
+        limpiarFormulario();
     }
 
-    public void alBuscar(Consumer<String> buscar) {
-        campoBuscarDni.addActionListener(evento -> buscar.accept(campoBuscarDni.getText()));
-        btnBuscar.addActionListener(evento -> buscar.accept(campoBuscarDni.getText()));
+    private JPanel identificacion() {
+        JPanel controles = transparente(new FlowLayout(FlowLayout.LEFT, 9, 1));
+        dni.setPreferredSize(new Dimension(245, 40));
+        controles.add(dni);
+        controles.add(buscar);
+        controles.add(estadoIdentidad);
+        controles.add(tecla);
+        controles.add(ayudaBuscar);
+        return seccion(destacado("Identificación", 13, PETROLEO), controles, true);
     }
 
-    public void alEnviar(Consumer<Formulario> enviar) {
-        botonRegistrar.addActionListener(evento -> {
-            Motivo motivo = (Motivo) comboMotivo.getSelectedItem();
-            enviar.accept(new Formulario(campoNombre.getText(), campoApellido.getText(), campoEdad.getText(),
-                    campoDomicilio.getText(), campoDni.getText(), motivo == null ? null : motivo.codigo()));
+    private JPanel datosPersonales() {
+        JPanel controles = transparente(new GridBagLayout());
+        var c = new GridBagConstraints();
+        c.fill = GridBagConstraints.HORIZONTAL;
+        c.weightx = 1;
+        c.anchor = GridBagConstraints.NORTHWEST;
+        c.insets = new Insets(0, 0, 12, 12);
+        c.gridx = 0;
+        c.gridy = 0;
+        controles.add(campo(Campo.NOMBRES, nombres, true), c);
+        c.gridx = 1;
+        c.insets = new Insets(0, 0, 12, 0);
+        controles.add(campo(Campo.APELLIDOS, apellidos, true), c);
+        c.gridx = 0;
+        c.gridy = 1;
+        c.gridwidth = 2;
+        c.insets = new Insets(0, 0, 0, 0);
+        JPanel segunda = transparente(new BorderLayout(12, 0));
+        JPanel panelEdad = campo(Campo.EDAD, edad, true);
+        segunda.add(panelEdad, BorderLayout.WEST);
+        segunda.add(campo(Campo.DOMICILIO, domicilio, true));
+        controles.add(segunda, c);
+        return seccion(tituloDatos, controles, true);
+    }
+
+    private JPanel motivoAtencion() {
+        JPanel controles = transparente(new BorderLayout(12, 0));
+        JPanel selector = campo(Campo.MOTIVO, motivos, false);
+        controles.add(selector);
+        JPanel apoyo = transparente(new BorderLayout());
+        clasificacion.setPreferredSize(new Dimension(214, 39));
+        apoyo.add(clasificacion, BorderLayout.NORTH);
+        controles.add(apoyo, BorderLayout.EAST);
+        return seccion(tituloMotivo, controles, true);
+    }
+
+    private JPanel seccion(JLabel etiqueta, JComponent contenido, boolean lineaInferior) {
+        JPanel fila = transparente(new BorderLayout(22, 0));
+        fila.setBorder(BorderFactory.createCompoundBorder(linea(0, 0, lineaInferior ? 1 : 0, 0), margen(19, 23, 19, 23)));
+        JPanel nombre = transparente(new BorderLayout());
+        nombre.setPreferredSize(new Dimension(180, 0));
+        nombre.add(etiqueta, BorderLayout.NORTH);
+        fila.add(nombre, BorderLayout.WEST);
+        fila.add(contenido, BorderLayout.CENTER);
+        fila.setAlignmentX(LEFT_ALIGNMENT);
+        return fila;
+    }
+
+    private JPanel campo(Campo clave, JComponent control, boolean etiquetaVisible) {
+        if (control instanceof JTextField texto) alturaCampo(texto);
+        JPanel campo = transparente(new BorderLayout(0, 6));
+        if (etiquetaVisible) {
+            JLabel etiqueta = texto(clave.etiqueta, 12, SECUNDARIO);
+            etiqueta.setLabelFor(control);
+            campo.add(etiqueta, BorderLayout.NORTH);
+        }
+        JLabel error = texto("", 11, TEXTO_ERROR);
+        error.setIcon(Iconos.obtener("circle-alert", 12, TEXTO_ERROR));
+        error.setVisible(false);
+        campo.add(control);
+        campo.add(error, BorderLayout.SOUTH);
+        entradas.put(clave, new Entrada(control, error));
+        return campo;
+    }
+
+    private static JLabel sufijoEdad() {
+        JLabel sufijo = texto("años", 12, AYUDA);
+        sufijo.setBorder(margen(0, 0, 0, 8));
+        return sufijo;
+    }
+
+    private JPanel pie() {
+        JPanel pie = panel(new BorderLayout(8, 0), LIENZO);
+        pie.setBorder(margen(12, 23, 12, 23));
+        pie.add(ayudaPie, BorderLayout.CENTER);
+        JPanel acciones = transparente(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        acciones.add(cancelar);
+        acciones.add(enviar);
+        pie.add(acciones, BorderLayout.EAST);
+        pie.setAlignmentX(LEFT_ALIGNMENT);
+        return pie;
+    }
+
+    public void alBuscar(Consumer<String> accion) {
+        buscar.addActionListener(e -> accion.accept(dni.getText()));
+        dni.addActionListener(e -> {
+            if (estado == Estado.INICIAL && !ocupado) accion.accept(dni.getText());
         });
     }
 
-    public void mostrarNuevo(String dni) {
-        campoDni.setText(dni);
-        botonRegistrar.setText("Registrar paciente");
-        editarIdentidad(true);
-        setCamposVisibles(true);
-        tituloBienvenida.setVisible(false);
-        campoNombre.requestFocusInWindow();
+    public void alEnviar(Consumer<Formulario> accion) { guardar = accion; }
+    public void alValidar(Function<Formulario, Map<Campo, String>> accion) { validar = accion; }
+    public void alVerCola(Runnable accion) { alVerCola = accion; }
+
+    public void prepararBusqueda() {
+        limpiarFormulario(false);
+        mostrarOcupado(true);
     }
 
-    public void mostrarPaciente(Paciente paciente) {
-        campoNombre.setText(paciente.getNombre());
-        campoApellido.setText(paciente.getApellidos());
-        campoEdad.setText(Integer.toString(paciente.getEdad()));
-        campoDomicilio.setText(paciente.getDomicilio());
-        campoDni.setText(paciente.getDni());
-        botonRegistrar.setText("Agregar a la cola");
-        editarIdentidad(false);
-        setCamposVisibles(true);
-        tituloBienvenida.setVisible(false);
-        comboMotivo.requestFocusInWindow();
+    public void mostrarNuevo(String documento) {
+        cambiarIdentidad(Estado.NUEVO, documento, "", "", "", "", 0);
+        nombres.requestFocusInWindow();
     }
 
-    public void limpiarFormulario() {
-        for (JTextField campo : new JTextField[]{campoNombre, campoApellido, campoEdad, campoDomicilio, campoDni}) {
-            campo.setText("");
+    public void mostrarPaciente(Paciente paciente, int posicion) {
+        cambiarIdentidad(Estado.REGISTRADO, paciente.getDni(), paciente.getNombre(), paciente.getApellidos(),
+                Integer.toString(paciente.getEdad()), paciente.getDomicilio(), posicion);
+        if (posicion == 0) motivos.requestFocusInWindow();
+    }
+
+    public void mostrarPosicion(int posicion) {
+        if (estado == Estado.REGISTRADO) {
+            this.posicion = posicion;
+            actualizar();
         }
-        comboMotivo.setSelectedIndex(-1);
-        setCamposVisibles(false);
-        tituloBienvenida.setVisible(true);
+    }
+
+    private void cambiarIdentidad(Estado siguiente, String documento, String nombre, String apellido,
+                                   String años, String dirección, int posicion) {
+        reconfigurando = true;
+        estado = siguiente;
+        this.posicion = posicion;
+        avisoDni = null;
+        revisados.clear();
+        dni.setText(documento);
+        nombres.setText(nombre);
+        apellidos.setText(apellido);
+        edad.setText(años);
+        domicilio.setText(dirección);
+        motivos.setSelectedIndex(-1);
+        reconfigurando = false;
+        actualizar();
+    }
+
+    public void limpiarFormulario() { limpiarFormulario(true); }
+
+    private void limpiarFormulario(boolean borrarDni) {
+        cambiarIdentidad(Estado.INICIAL, borrarDni ? "" : dni.getText(), "", "", "", "", 0);
+        if (borrarDni) dni.requestFocusInWindow();
     }
 
     public void mostrarOcupado(boolean ocupado) {
-        campoBuscarDni.setEnabled(!ocupado);
-        btnBuscar.setEnabled(!ocupado);
-        botonRegistrar.setEnabled(!ocupado);
-        comboMotivo.setEnabled(!ocupado);
-        for (JTextField campo : new JTextField[]{campoNombre, campoApellido, campoEdad, campoDomicilio}) {
-            campo.setEnabled(!ocupado);
+        this.ocupado = ocupado;
+        actualizar();
+    }
+
+    public void mostrarErrorDni(String mensaje) {
+        avisoDni = mensaje;
+        dni.putClientProperty("JComponent.outline", "error");
+        actualizar();
+    }
+
+    private Formulario formulario() {
+        Motivo motivo = (Motivo) motivos.getSelectedItem();
+        return new Formulario(nombres.getText(), apellidos.getText(), edad.getText(), domicilio.getText(),
+                dni.getText(), motivo == null ? null : motivo.codigo());
+    }
+
+    private void enviar() {
+        if (estado == Estado.INICIAL || ocupado || posicion > 0) return;
+        revisados.addAll(EnumSet.allOf(Campo.class));
+        Formulario formulario = formulario();
+        actualizar();
+        if (validar.apply(formulario).isEmpty()) guardar.accept(formulario);
+    }
+
+    private void actualizar() {
+        if (reconfigurando) return;
+        boolean inicial = estado == Estado.INICIAL;
+        boolean nuevo = estado == Estado.NUEVO;
+        dni.bloquear(!inicial);
+        dni.setEnabled(!ocupado);
+        buscar.setVisible(inicial);
+        buscar.setEnabled(!ocupado);
+        buscar.setText(ocupado && inicial ? "Buscando…" : "Buscar");
+        icono(buscar, ocupado && inicial ? "loader-circle" : "search", true);
+        estadoIdentidad.setVisible(!inicial);
+        estadoIdentidad.setText(nuevo ? "Paciente nuevo" : "Paciente registrado");
+        estadoIdentidad.setBackground(nuevo ? LECTURA : SELECCION);
+        estadoIdentidad.setForeground(nuevo ? SECUNDARIO : MARCA);
+        tecla.setVisible(inicial && !ocupado);
+        ayudaBuscar.setVisible(inicial && !ocupado);
+        tituloDatos.setForeground(inicial ? AYUDA : PETROLEO);
+        tituloMotivo.setForeground(inicial ? AYUDA : PETROLEO);
+
+        for (JTextField campo : List.of(nombres, apellidos, edad, domicilio)) {
+            campo.setEditable(nuevo && !ocupado);
+            campo.setEnabled(!inicial);
+            campo.setBackground(nuevo ? SUPERFICIE : LECTURA);
+            campo.putClientProperty("JTextField.trailingIcon", estado == Estado.REGISTRADO
+                    ? Iconos.obtener("lock-keyhole", 14, AYUDA) : null);
+        }
+        motivos.setEnabled(!inicial && !ocupado && posicion == 0);
+        motivos.setBackground(motivos.isEnabled() ? SUPERFICIE : LECTURA);
+        cancelar.setVisible(!inicial);
+        cancelar.setEnabled(!ocupado);
+        ayudaPie.setText(inicial ? "" : nuevo ? "Todos los campos son obligatorios."
+                : "Los datos personales se muestran en modo lectura.");
+        ayudaPie.setVisible(!inicial);
+        enviar.setText(ocupado && !inicial ? "Guardando…" : inicial || nuevo ? "Registrar paciente" : "Agregar a la cola");
+        icono(enviar, ocupado && !inicial ? "loader-circle" : inicial || nuevo ? "user-round-plus" : "list-plus", true);
+
+        Map<Campo, String> errores = inicial || posicion > 0 ? Map.of() : validar.apply(formulario());
+        enviar.setEnabled(!inicial && !ocupado && posicion == 0 && errores.isEmpty());
+        StringBuilder resumen = new StringBuilder();
+        entradas.forEach((clave, entrada) -> {
+            String error = revisados.contains(clave) ? errores.get(clave) : null;
+            entrada.error().setText(error);
+            entrada.error().setVisible(error != null);
+            entrada.control().putClientProperty("JComponent.outline", error != null ? "error" : null);
+            if (error != null) {
+                if (!resumen.isEmpty()) resumen.append(", ");
+                resumen.append(clave.etiqueta);
+            }
+        });
+        mostrarMensajes(resumen.toString());
+        mostrarClasificacion();
+        revalidate();
+        repaint();
+    }
+
+    private void mostrarMensajes(String resumen) {
+        mensajes.removeAll();
+        if (avisoDni != null) {
+            mensajes.add(aviso(AvisoEnLinea.Tipo.ERROR, avisoDni, null));
+        } else if (posicion > 0) {
+            JButton ver = boton("Ver cola", null, false);
+            ver.addActionListener(e -> alVerCola.run());
+            mensajes.add(aviso(AvisoEnLinea.Tipo.ADVERTENCIA, "Este paciente ya tiene una visita pendiente en la posición "
+                    + posicion + " de la cola. Podrá volver a ingresar después de ser atendido.", ver));
+        } else if (!resumen.isEmpty()) {
+            mensajes.add(aviso(AvisoEnLinea.Tipo.ERROR, "Revisa los campos obligatorios: " + resumen + ".", null));
+        }
+        mensajes.setVisible(mensajes.getComponentCount() > 0);
+    }
+
+    private JPanel aviso(AvisoEnLinea.Tipo tipo, String mensaje, JButton accion) {
+        JPanel bloque = transparente(new BorderLayout());
+        bloque.setBorder(margen(10, 23, 10, 23));
+        bloque.add(new AvisoEnLinea(tipo, mensaje, accion));
+        return bloque;
+    }
+
+    private void mostrarClasificacion() {
+        clasificacion.removeAll();
+        Motivo elegido = posicion == 0 ? (Motivo) motivos.getSelectedItem() : null;
+        if (elegido == null) {
+            JLabel sinClasificar = texto("Nivel y prioridad", 12, AYUDA);
+            sinClasificar.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createDashedBorder(BORDE_CAMPO, 3, 2), margen(0, 9, 0, 9)));
+            clasificacion.add(sinClasificar);
+        } else {
+            JPanel datos = transparente(new FlowLayout(FlowLayout.LEFT, 5, 7));
+            datos.add(IndicadorTriaje.nivel(elegido.triaje(), false));
+            datos.add(texto("Prioridad", 11, AYUDA));
+            datos.add(IndicadorTriaje.prioridad(elegido.prioridad()));
+            clasificacion.add(datos);
         }
     }
 
-    private void editarIdentidad(boolean editable) {
-        campoNombre.setEditable(editable);
-        campoApellido.setEditable(editable);
-        campoEdad.setEditable(editable);
-        campoDomicilio.setEditable(editable);
+    private static final class MotivoRenderer extends JPanel implements ListCellRenderer<Motivo> {
+        @Override
+        public Component getListCellRendererComponent(JList<? extends Motivo> lista, Motivo motivo,
+                                                      int fila, boolean seleccionado, boolean foco) {
+            removeAll();
+            setLayout(new BorderLayout(6, 0));
+            setBorder(margen(fila < 0 ? 0 : 5, 6, fila < 0 ? 0 : 5, 6));
+            setBackground(seleccionado ? SELECCION : SUPERFICIE);
+            setOpaque(fila >= 0);
+            JLabel nombre = texto(motivo == null ? "Selecciona un motivo" : motivo.descripcion(), 13,
+                    motivo == null ? AYUDA : TEXTO);
+            add(nombre);
+            if (motivo != null && fila >= 0) {
+                JPanel etiquetas = transparente(new FlowLayout(FlowLayout.RIGHT, 5, 0));
+                etiquetas.add(IndicadorTriaje.nivel(motivo.triaje(), true));
+                etiquetas.add(IndicadorTriaje.prioridad(motivo.prioridad()));
+                add(etiquetas, BorderLayout.EAST);
+            }
+            return this;
+        }
     }
-
-    // Agrega etiqueta y campo al panel
-    private void addCampo(JLabel etiqueta, JTextField campo, GridBagConstraints gbc, int fila) {
-        gbc.gridx = 0;
-        gbc.gridy = fila;
-        gbc.gridwidth = 1;
-        add(etiqueta, gbc);
-
-        gbc.gridx = 1;
-        add(campo, gbc);
-    }
-
-    // Muestra u oculta los campos del formulario
-    private void setCamposVisibles(boolean visible) {
-        labelNombre.setVisible(visible);
-        campoNombre.setVisible(visible);
-        labelApellido.setVisible(visible);
-        campoApellido.setVisible(visible);
-        labelEdad.setVisible(visible);
-        campoEdad.setVisible(visible);
-        labelDomicilio.setVisible(visible);
-        campoDomicilio.setVisible(visible);
-        labelDniFormulario.setVisible(visible);
-        campoDni.setVisible(visible);
-        labelMotivo.setVisible(visible);
-        comboMotivo.setVisible(visible);
-        botonRegistrar.setVisible(visible);
-    }
-
-    // Aplica estilo a los botones
-    private void estiloBoton(JButton boton) {
-        boton.setBackground(Color.decode("#018ABE"));
-        boton.setForeground(Color.WHITE);
-        boton.setFont(new Font("Tahoma", Font.BOLD, 13));
-        boton.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        boton.setFocusPainted(false);
-        boton.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
-    }
-
 }

@@ -28,9 +28,11 @@ public final class ServicioPacientes {
         return pacientes.buscar(Validacion.dni(dni));
     }
 
+    public Optional<Ficha> buscarFicha(String dni) {
+        return buscar(dni).map(paciente -> new Ficha(paciente, atenciones.historial(paciente.getDni())));
+    }
+
     public Ficha consultarFicha(String dni) {
-        Paciente paciente = buscar(dni).orElseThrow(() ->
-                new OperacionInvalidaException("Paciente no registrado."));
-        return new Ficha(paciente, atenciones.historial(paciente.getDni()));
+        return buscarFicha(dni).orElseThrow(() -> new OperacionInvalidaException("Paciente no registrado."));
     }
 }

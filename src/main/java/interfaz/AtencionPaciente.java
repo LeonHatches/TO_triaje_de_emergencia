@@ -1,163 +1,233 @@
 package interfaz;
 
-import java.util.function.BiConsumer;
 import java.awt.*;
+import java.util.function.BiConsumer;
 import javax.swing.*;
 import objetos.PacienteTriaje;
+import static interfaz.TemaVisual.*;
 
 public final class AtencionPaciente extends JPanel {
-
-    private final JTextField campoAfeccion = new JTextField(18);
-    private final JTextArea campoReceta = new JTextArea(5, 18);
-    private final JButton botonGuardar = new JButton("Guardar");
+    private final JTextField afeccion = new JTextField(26);
+    private final JTextArea receta = new AreaReceta();
+    private final JLabel contador = texto("0 caracteres", 11, AYUDA);
+    private final JLabel errorAfeccion = etiquetaError();
+    private final JLabel errorReceta = etiquetaError();
+    private final JPanel validacion = transparente(new BorderLayout());
+    private final JButton guardar = boton("Guardar atención", "save", true);
+    private final JButton cancelar = boton("Cancelar", null, false);
+    private final JButton volver = boton("", "arrow-left", false);
+    private final JScrollPane recetaScroll = scroll(receta);
+    private boolean afeccionInvalida;
+    private boolean recetaInvalida;
 
     public AtencionPaciente(PacienteTriaje episodio) {
-        var paciente = episodio.paciente();
+        super(new BorderLayout());
+        setBackground(LIENZO);
+        JPanel cabecera = cabecera("Atención del paciente", texto("Visita " + episodio.id(), 13, AYUDA));
+        volver.setToolTipText("Volver a la cola");
+        volver.getAccessibleContext().setAccessibleName("Volver a la cola");
+        cabecera.add(volver, BorderLayout.WEST);
+        add(cabecera, BorderLayout.NORTH);
 
-        setLayout(new BorderLayout());
-        setBackground(new Color(151, 202, 219)); // azul muy claro
+        JPanel cuerpo = panel(new BorderLayout(), LIENZO);
+        JPanel resumenAnclado = new PanelDesplazable(new BorderLayout(), SUPERFICIE);
+        resumenAnclado.add(resumen(episodio), BorderLayout.NORTH);
+        JScrollPane resumen = scroll(resumenAnclado);
+        resumen.setPreferredSize(new Dimension(304, 0));
+        resumen.setBorder(linea(0, 0, 0, 1));
+        resumen.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        cuerpo.add(resumen, BorderLayout.WEST);
+        cuerpo.add(formulario());
+        add(cuerpo);
 
-        // Panel central con borde y fondo blanco
-        JPanel panelCentral = new JPanel(new GridBagLayout());
-        panelCentral.setBackground(Color.WHITE);
-        panelCentral.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(1, 138, 190), 2, true),
-                BorderFactory.createEmptyBorder(25, 35, 25, 35)));
-
-        JPanel formPanel = new JPanel(new BorderLayout());
-        formPanel.setBackground(new Color(214, 232, 241));
-        formPanel.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(1, 138, 190), 4, true),
-                BorderFactory.createEmptyBorder(15, 15, 15, 15)));
-        formPanel.add(panelCentral, BorderLayout.CENTER);
-        add(formPanel, BorderLayout.CENTER);
-
-        GridBagConstraints pos = new GridBagConstraints();
-        pos.insets = new Insets(10, 10, 10, 10);
-        pos.anchor = GridBagConstraints.WEST;
-
-        // Título
-        pos.gridx = 0;
-        pos.gridy = 0;
-        pos.gridwidth = 2;
-        JLabel lblTitulo = new JLabel("Atención al Paciente");
-        lblTitulo.setFont(new Font("Tahoma", Font.BOLD, 26));
-        lblTitulo.setForeground(new Color(1, 138, 190));
-        lblTitulo.setHorizontalAlignment(SwingConstants.CENTER);
-        panelCentral.add(lblTitulo, pos);
-
-        Font labelFont = new Font("Tahoma", Font.BOLD, 15);
-        Font campoFont = new Font("Tahoma", Font.PLAIN, 15);
-
-        // Nombre
-        pos.gridy++;
-        pos.gridwidth = 1;
-        JLabel lblNombre = new JLabel("Nombre del paciente:");
-        lblNombre.setFont(labelFont);
-        lblNombre.setForeground(new Color(1, 138, 190));
-        panelCentral.add(lblNombre, pos);
-        pos.gridx = 1;
-        JLabel campoNombre = new JLabel(paciente.getNombre());
-        campoNombre.setFont(campoFont);
-        panelCentral.add(campoNombre, pos);
-
-        // Apellidos
-        pos.gridx = 0;
-        pos.gridy++;
-        JLabel lblApellidos = new JLabel("Apellidos:");
-        lblApellidos.setFont(labelFont);
-        lblApellidos.setForeground(new Color(1, 138, 190));
-        panelCentral.add(lblApellidos, pos);
-        pos.gridx = 1;
-        JLabel campoApellidos = new JLabel(paciente.getApellidos());
-        campoApellidos.setFont(campoFont);
-        panelCentral.add(campoApellidos, pos);
-
-        // Edad
-        pos.gridx = 0;
-        pos.gridy++;
-        JLabel lblEdad = new JLabel("Edad:");
-        lblEdad.setFont(labelFont);
-        lblEdad.setForeground(new Color(1, 138, 190));
-        panelCentral.add(lblEdad, pos);
-        pos.gridx = 1;
-        JLabel campoEdad = new JLabel(String.valueOf(paciente.getEdad()));
-        campoEdad.setFont(campoFont);
-        panelCentral.add(campoEdad, pos);
-
-        // Domicilio
-        pos.gridx = 0;
-        pos.gridy++;
-        JLabel lblDomicilio = new JLabel("Domicilio:");
-        lblDomicilio.setFont(labelFont);
-        lblDomicilio.setForeground(new Color(1, 138, 190));
-        panelCentral.add(lblDomicilio, pos);
-        pos.gridx = 1;
-        JLabel campoDomicilio = new JLabel(paciente.getDomicilio());
-        campoDomicilio.setFont(campoFont);
-        panelCentral.add(campoDomicilio, pos);
-
-        // Motivo
-        pos.gridx = 0;
-        pos.gridy++;
-        JLabel lblMotivo = new JLabel("Motivo:");
-        lblMotivo.setFont(labelFont);
-        lblMotivo.setForeground(new Color(1, 138, 190));
-        panelCentral.add(lblMotivo, pos);
-        pos.gridx = 1;
-        JLabel campoMotivo = new JLabel(episodio.motivo().descripcion());
-        campoMotivo.setFont(campoFont);
-        panelCentral.add(campoMotivo, pos);
-
-        // Afección Médica
-        pos.gridx = 0;
-        pos.gridy++;
-        JLabel lblAfeccion = new JLabel("Afección Médica:");
-        lblAfeccion.setFont(labelFont);
-        lblAfeccion.setForeground(new Color(1, 138, 190));
-        panelCentral.add(lblAfeccion, pos);
-        pos.gridx = 1;
-        campoAfeccion.setFont(campoFont);
-        campoAfeccion.setBorder(BorderFactory.createLineBorder(new Color(1, 138, 190), 2, true));
-        panelCentral.add(campoAfeccion, pos);
-
-        // Receta
-        pos.gridx = 0;
-        pos.gridy++;
-        JLabel lblReceta = new JLabel("Receta:");
-        lblReceta.setFont(labelFont);
-        lblReceta.setForeground(new Color(1, 138, 190));
-        panelCentral.add(lblReceta, pos);
-        pos.gridx = 1;
-        campoReceta.setFont(campoFont);
-        campoReceta.setLineWrap(true);
-        campoReceta.setWrapStyleWord(true);
-        JScrollPane scrollReceta = new JScrollPane(campoReceta);
-        scrollReceta.setBorder(BorderFactory.createLineBorder(new Color(1, 138, 190), 2, true));
-        panelCentral.add(scrollReceta, pos);
-
-        // Botón Guardar
-        pos.gridx = 0;
-        pos.gridy++;
-        pos.gridwidth = 2;
-        pos.anchor = GridBagConstraints.CENTER;
-        botonGuardar.setFont(new Font("Tahoma", Font.BOLD, 16));
-        botonGuardar.setBackground(new Color(1, 138, 190));
-        botonGuardar.setForeground(Color.WHITE);
-        botonGuardar.setFocusPainted(false);
-        botonGuardar.setBorder(BorderFactory.createLineBorder(new Color(1, 138, 190), 2, true));
-        botonGuardar.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        panelCentral.add(botonGuardar, pos);
-
+        escuchar(afeccion, () -> {
+            if (afeccionInvalida && !afeccion.getText().isBlank()) mostrarValidacion(false, recetaInvalida);
+        });
+        escuchar(receta, () -> {
+            int tamaño = receta.getText().length();
+            contador.setText(tamaño + (tamaño == 1 ? " carácter" : " caracteres"));
+            if (recetaInvalida && !receta.getText().isBlank()) mostrarValidacion(afeccionInvalida, false);
+        });
     }
 
-    public void alGuardar(BiConsumer<String, String> guardar) {
-        botonGuardar.addActionListener(evento -> guardar.accept(campoAfeccion.getText(), campoReceta.getText()));
+    private JPanel resumen(PacienteTriaje visita) {
+        var paciente = visita.paciente();
+        JPanel resumen = columna(SUPERFICIE);
+        JPanel identidad = transparente(new BorderLayout(12, 0));
+        JLabel avatar = titulo(Iniciales.de(paciente), 16, Color.WHITE);
+        avatar.setOpaque(true);
+        avatar.setBackground(PETROLEO);
+        avatar.setPreferredSize(new Dimension(47, 46));
+        avatar.setHorizontalAlignment(SwingConstants.CENTER);
+        JPanel nombre = columna(null);
+        JTextArea persona = textoLargo(paciente.getNombre() + " " + paciente.getApellidos(), 15, PETROLEO);
+        persona.setRows(2);
+        nombre.add(persona);
+        nombre.add(texto("DNI " + paciente.getDni(), 12, AYUDA));
+        JPanel figura = transparente(new BorderLayout());
+        figura.add(avatar, BorderLayout.NORTH);
+        identidad.add(figura, BorderLayout.WEST);
+        identidad.add(nombre);
+        resumen.add(seccion(identidad));
+
+        JPanel datos = transparente(new BorderLayout(12, 0));
+        datos.add(dato("Edad", paciente.getEdad() + " años", 1), BorderLayout.WEST);
+        datos.add(dato("Domicilio", paciente.getDomicilio(), 2));
+        resumen.add(seccion(datos));
+
+        JPanel motivo = columna(null);
+        motivo.add(destacado("MOTIVO DE ATENCIÓN", 11, AYUDA));
+        motivo.add(Box.createVerticalStrut(7));
+        JTextArea descripcion = textoLargo(visita.motivo().descripcion(), 14, PETROLEO);
+        descripcion.setRows(2);
+        motivo.add(descripcion);
+        motivo.add(Box.createVerticalStrut(6));
+        JPanel distintivos = IndicadorTriaje.clasificacion(visita.triaje(), visita.prioridad());
+        distintivos.setAlignmentX(LEFT_ALIGNMENT);
+        motivo.add(distintivos);
+        motivo.add(Box.createVerticalStrut(18));
+        motivo.add(filaValor("Llegada", texto(FECHA.format(visita.llegada()), 12, PETROLEO)));
+        motivo.add(Box.createVerticalStrut(9));
+        motivo.add(filaValor("Estado", insignia("En espera", AVISO, AVISO_FONDO, AVISO_BORDE)));
+        JPanel visitaPanel = seccion(motivo);
+        visitaPanel.setBorder(margen(20, 21, 20, 21));
+        resumen.add(visitaPanel);
+        return resumen;
+    }
+
+    private JPanel seccion(JComponent contenido) {
+        JPanel bloque = panel(new BorderLayout(), SUPERFICIE);
+        bloque.setBorder(BorderFactory.createCompoundBorder(linea(0, 0, 1, 0), margen(19, 21, 18, 21)));
+        bloque.setAlignmentX(LEFT_ALIGNMENT);
+        bloque.add(contenido);
+        return bloque;
+    }
+
+    private JPanel dato(String etiqueta, String valor, int lineas) {
+        JPanel bloque = columna(null);
+        bloque.add(texto(etiqueta, 12, AYUDA));
+        bloque.add(Box.createVerticalStrut(4));
+        JTextArea texto = textoLargo(valor, 13, PETROLEO);
+        texto.setRows(lineas);
+        bloque.add(texto);
+        return bloque;
+    }
+
+    private JPanel filaValor(String etiqueta, JLabel valor) {
+        JPanel fila = transparente(new BorderLayout());
+        fila.setAlignmentX(LEFT_ALIGNMENT);
+        fila.add(texto(etiqueta, 12, AYUDA), BorderLayout.WEST);
+        fila.add(valor, BorderLayout.EAST);
+        return fila;
+    }
+
+    private JPanel formulario() {
+        JPanel formulario = panel(new BorderLayout(), LIENZO);
+        JPanel campos = transparente(new BorderLayout(0, 15));
+        campos.setBorder(margen(23, 31, 16, 31));
+        JPanel superior = columna(null);
+        superior.add(destacado("REGISTRO DE ATENCIÓN", 11, AYUDA));
+        superior.add(Box.createVerticalStrut(13));
+        superior.add(validacion);
+        validacion.setVisible(false);
+        JPanel datos = transparente(new BorderLayout(0, 6));
+        JLabel nombre = texto("Afección médica", 12, SECUNDARIO);
+        nombre.setLabelFor(afeccion);
+        datos.add(nombre, BorderLayout.NORTH);
+        afeccion.putClientProperty("JTextField.placeholderText", "Diagnóstico o afección identificada");
+        alturaCampo(afeccion);
+        datos.add(afeccion);
+        datos.add(errorAfeccion, BorderLayout.SOUTH);
+        datos.setAlignmentX(LEFT_ALIGNMENT);
+        superior.add(datos);
+        campos.add(superior, BorderLayout.NORTH);
+
+        JPanel recetaPanel = transparente(new BorderLayout(0, 6));
+        JPanel encabezado = transparente(new BorderLayout());
+        JLabel instructivo = texto("Receta", 12, SECUNDARIO);
+        instructivo.setLabelFor(receta);
+        encabezado.add(instructivo, BorderLayout.WEST);
+        encabezado.add(contador, BorderLayout.EAST);
+        recetaPanel.add(encabezado, BorderLayout.NORTH);
+        receta.setLineWrap(true);
+        receta.setWrapStyleWord(true);
+        receta.setBorder(margen(10, 11, 10, 11));
+        recetaScroll.setBorder(UIManager.getBorder("ScrollPane.border"));
+        recetaPanel.add(recetaScroll);
+        recetaPanel.add(errorReceta, BorderLayout.SOUTH);
+        campos.add(recetaPanel);
+        formulario.add(campos);
+
+        JPanel pie = panel(new BorderLayout(8, 0), SUPERFICIE);
+        pie.setBorder(BorderFactory.createCompoundBorder(linea(1, 0, 0, 0), margen(12, 23, 12, 23)));
+        JTextArea nota = textoLargo("Al guardar, la visita pasa a Atendido y sale de la cola.", 11, AYUDA);
+        nota.setRows(2);
+        pie.add(nota);
+        JPanel acciones = transparente(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        acciones.add(cancelar);
+        acciones.add(guardar);
+        pie.add(acciones, BorderLayout.EAST);
+        formulario.add(pie, BorderLayout.SOUTH);
+        return formulario;
+    }
+
+    private static JLabel etiquetaError() {
+        JLabel error = texto("Campo obligatorio", 12, TEXTO_ERROR);
+        error.setIcon(Iconos.obtener("circle-alert", 13, TEXTO_ERROR));
+        error.setVisible(false);
+        return error;
+    }
+
+    public void mostrarValidacion(boolean faltaAfeccion, boolean faltaReceta) {
+        afeccionInvalida = faltaAfeccion;
+        recetaInvalida = faltaReceta;
+        errorAfeccion.setVisible(faltaAfeccion);
+        errorReceta.setVisible(faltaReceta);
+        afeccion.putClientProperty("JComponent.outline", faltaAfeccion ? "error" : null);
+        recetaScroll.putClientProperty("JComponent.outline", faltaReceta ? "error" : null);
+        validacion.removeAll();
+        if (faltaAfeccion || faltaReceta) {
+            String campos = faltaAfeccion && faltaReceta ? "Afección médica y Receta" : faltaAfeccion ? "Afección médica" : "Receta";
+            validacion.setBorder(margen(0, 0, 12, 0));
+            validacion.add(new AvisoEnLinea(AvisoEnLinea.Tipo.ERROR, "Completa los campos obligatorios: " + campos + ".", null));
+        }
+        validacion.setVisible(faltaAfeccion || faltaReceta);
+        revalidate();
+        repaint();
+    }
+
+    public void alGuardar(BiConsumer<String, String> accion) {
+        guardar.addActionListener(evento -> accion.accept(afeccion.getText(), receta.getText()));
+    }
+
+    public void alRetroceder(Runnable accion) {
+        volver.addActionListener(e -> accion.run());
+        cancelar.addActionListener(e -> accion.run());
     }
 
     public void mostrarGuardando(boolean guardando) {
-        botonGuardar.setEnabled(!guardando);
-        campoAfeccion.setEditable(!guardando);
-        campoReceta.setEditable(!guardando);
+        guardar.setEnabled(!guardando);
+        cancelar.setEnabled(!guardando);
+        volver.setEnabled(!guardando);
+        afeccion.setEditable(!guardando);
+        receta.setEditable(!guardando);
+        guardar.setText(guardando ? "Guardando…" : "Guardar atención");
+        icono(guardar, guardando ? "loader-circle" : "save", true);
+    }
+    private static final class AreaReceta extends JTextArea {
+        AreaReceta() { super(7, 22); }
+
+        @Override
+        protected void paintComponent(Graphics grafico) {
+            super.paintComponent(grafico);
+            if (getDocument().getLength() > 0) return;
+            Graphics2D g = (Graphics2D) grafico.create();
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            g.setColor(AYUDA);
+            Insets borde = getInsets();
+            g.drawString("Medicamento, dosis, frecuencia, duración e indicaciones",
+                    borde.left, borde.top + g.getFontMetrics().getAscent());
+            g.dispose();
+        }
     }
 }

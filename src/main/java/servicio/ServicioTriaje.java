@@ -32,13 +32,7 @@ public final class ServicioTriaje {
     }
 
     public void registrar(String nombre, String apellidos, String edad, String domicilio, String dni, Integer motivo) {
-        int años;
-        try {
-            años = Integer.parseInt(Validacion.texto(edad, "Edad"));
-        } catch (NumberFormatException ex) {
-            throw new OperacionInvalidaException("La edad debe ser un número entero.");
-        }
-        ingresar(new Paciente(nombre, apellidos, años, domicilio, dni), true, motivo);
+        ingresar(new Paciente(nombre, apellidos, Validacion.edad(edad), domicilio, dni), true, motivo);
     }
 
     public void encolar(String dni, Integer motivo) {
@@ -60,6 +54,17 @@ public final class ServicioTriaje {
 
     public List<PacienteTriaje> pendientes() {
         return cola.ordenar(repositorio.pendientes());
+    }
+
+    /** Posición de la visita pendiente en la misma cola que se muestra en pantalla. */
+    public int posicionPendiente(String dni) {
+        String documento = Validacion.dni(dni);
+        int posicion = 1;
+        for (PacienteTriaje visita : pendientes()) {
+            if (visita.paciente().getDni().equals(documento)) return posicion;
+            posicion++;
+        }
+        return 0;
     }
 
     public PacienteTriaje seleccionarSiguiente(long id) {

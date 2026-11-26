@@ -9,6 +9,7 @@ import interfaz.Dialogos;
 import interfaz.ListaPacientes;
 import interfaz.PanelIngresarPaciente;
 import interfaz.PantallaBienvenida;
+import interfaz.TemaVisual;
 import interfaz.VentanaPrincipal;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -48,6 +49,7 @@ public final class Aplicacion {
             var motivos = servicioTriaje.motivos();
 
             SwingUtilities.invokeLater(() -> {
+                TemaVisual.instalar();
                 var bienvenida = new PantallaBienvenida(() -> {
                     var ingreso = new PanelIngresarPaciente(motivos);
                     var lista = new ListaPacientes();
@@ -55,7 +57,8 @@ public final class Aplicacion {
                     var ventana = new VentanaPrincipal(ingreso, lista, busqueda);
                     new PacienteController(servicioPacientes, servicioTriaje, eventos, ingreso, busqueda);
                     var controladorAtencion = new AtencionController(servicioAtencion, ventana);
-                    var controladorTriaje = new TriajeController(servicioTriaje, eventos, lista, controladorAtencion::mostrar);
+                    var controladorTriaje = new TriajeController(servicioTriaje, eventos, lista,
+                            controladorAtencion::mostrar, ventana::mostrarCantidadEnCola);
                     ventana.alMostrarCola(controladorTriaje::actualizar);
                     ventana.setVisible(true);
                     controladorTriaje.actualizar();
@@ -64,8 +67,11 @@ public final class Aplicacion {
             });
         } catch (PersistenciaException | InvalidPathException ex) {
             LOG.log(Level.SEVERE, "Falló la inicialización del sistema.", ex);
-            SwingUtilities.invokeLater(() -> Dialogos.advertir(null,
-                    "No se pudo abrir la base de datos local. Comprueba la ruta y sus permisos de escritura."));
+            SwingUtilities.invokeLater(() -> {
+                TemaVisual.instalar();
+                Dialogos.error(null, "No se pudo abrir el sistema",
+                        "No se pudo abrir la base de datos local. Comprueba la ruta y sus permisos de escritura.");
+            });
         }
     }
 }
