@@ -28,6 +28,11 @@ public final class AtencionController {
     }
 
     private void guardar(AtencionPaciente panel, ServicioAtencion.Consulta consulta, String enfermedad, String receta) {
+        boolean faltaAfeccion = enfermedad.isBlank();
+        boolean faltaReceta = receta.isBlank();
+        panel.mostrarValidacion(faltaAfeccion, faltaReceta);
+        if (faltaAfeccion || faltaReceta) return;
+
         panel.mostrarGuardando(true);
         EjecutorSwing.ejecutar(() -> {
             atenciones.finalizar(consulta, enfermedad, receta);
@@ -39,7 +44,7 @@ public final class AtencionController {
             }
         }, mensaje -> {
             panel.mostrarGuardando(false);
-            Dialogos.advertir(ventana, mensaje);
+            Dialogos.error(ventana, "No se pudo guardar la atención", mensaje + " Lo escrito se conservó.");
         });
     }
 }

@@ -1,24 +1,38 @@
 package controlador;
 
+import excepciones.OperacionInvalidaException;
 import interfaz.Dialogos;
 import interfaz.ListaPacientes;
+import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import objetos.PacienteTriaje;
 import servicio.EventosTriaje;
 import servicio.ServicioTriaje;
 
 public final class TriajeController {
+    private record Apertura(PacienteTriaje episodio, List<PacienteTriaje> colaActual) {}
+
     private final ServicioTriaje triaje;
     private final ListaPacientes vista;
     private final Consumer<PacienteTriaje> abrirAtencion;
+    private final IntConsumer actualizarTotal;
+    private List<PacienteTriaje> mostrados = List.of();
     private long consultaCola;
+    private long primeroPorConfirmar = -1;
 
     public TriajeController(ServicioTriaje triaje, EventosTriaje eventos, ListaPacientes vista,
                             Consumer<PacienteTriaje> abrirAtencion) {
+        this(triaje, eventos, vista, abrirAtencion, cantidad -> {});
+    }
+
+    public TriajeController(ServicioTriaje triaje, EventosTriaje eventos, ListaPacientes vista,
+                            Consumer<PacienteTriaje> abrirAtencion, IntConsumer actualizarTotal) {
         this.triaje = triaje;
         this.vista = vista;
         this.abrirAtencion = abrirAtencion;
-        vista.alAtender(this::atender);
+        this.actualizarTotal = actualizarTotal;
+        vista.alAtender(id -> atender(id, primeroPorConfirmar == id));
         eventos.suscribir(evento -> {
             if (evento.tipo() != EventosTriaje.Tipo.PACIENTE_REGISTRADO) {
                 EjecutorSwing.enEdt(this::actualizar);
@@ -29,25 +43,64 @@ public final class TriajeController {
     public void actualizar() {
         long solicitud = ++consultaCola;
         EjecutorSwing.ejecutar(triaje::pendientes, pendientes -> {
-            if (solicitud == consultaCola) {
-                vista.mostrarEpisodios(pendientes);
-            }
+            if (solicitud == consultaCola) mostrarCola(pendientes);
         }, mensaje -> {
-            if (solicitud == consultaCola) {
-                Dialogos.advertir(vista, mensaje);
-            }
+            if (solicitud == consultaCola) Dialogos.advertir(vista, mensaje);
         });
     }
 
-    private void atender(long id) {
+    private void mostrarCola(List<PacienteTriaje> pendientes) {
+        long anterior = mostrados.isEmpty() ? -1 : mostrados.getFirst().id();
+        long actual = pendientes.isEmpty() ? -1 : pendientes.getFirst().id();
+        mostrados = pendientes;
+        vista.mostrarEpisodios(pendientes);
+        actualizarTotal.accept(pendientes.size());
+
+        if (actual != anterior) {
+            if (actual >= 0 && pendientes.stream().anyMatch(episodio -> episodio.id() == anterior)) {
+                primeroPorConfirmar = actual;
+                vista.mostrarCambio(pendientes.getFirst());
+            } else {
+                primeroPorConfirmar = -1;
+                vista.ocultarCambio();
+            }
+        }
+    }
+
+    private void atender(long id, boolean confirmar) {
         vista.mostrarApertura(true);
-        EjecutorSwing.ejecutar(() -> triaje.seleccionarSiguiente(id), episodio -> {
+        EjecutorSwing.ejecutar(() -> {
+            try {
+                return new Apertura(triaje.seleccionarSiguiente(id), null);
+            } catch (OperacionInvalidaException ex) {
+                return new Apertura(null, triaje.pendientes());
+            }
+        }, respuesta -> {
             vista.mostrarApertura(false);
-            abrirAtencion.accept(episodio);
+            if (respuesta.episodio() != null) {
+                if (confirmar) confirmarNuevaPrimera(respuesta.episodio());
+                else {
+                    primeroPorConfirmar = -1;
+                    vista.ocultarCambio();
+                    abrirAtencion.accept(respuesta.episodio());
+                }
+            } else {
+                ++consultaCola;
+                mostrarCola(respuesta.colaActual());
+                if (respuesta.colaActual().isEmpty()) {
+                    Dialogos.advertir(vista, "La cola cambió y ya no hay pacientes en espera.");
+                } else {
+                    confirmarNuevaPrimera(respuesta.colaActual().getFirst());
+                }
+            }
         }, mensaje -> {
             vista.mostrarApertura(false);
             actualizar();
             Dialogos.advertir(vista, mensaje);
         });
+    }
+
+    private void confirmarNuevaPrimera(PacienteTriaje nuevo) {
+        if (Dialogos.confirmarCambio(vista, nuevo)) atender(nuevo.id(), false);
     }
 }
