@@ -3,7 +3,11 @@ package interfaz;
 import java.awt.*;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 import javax.swing.*;
 import javax.swing.table.AbstractTableModel;
@@ -12,22 +16,29 @@ import objetos.PacienteTriaje;
 import static interfaz.TemaVisual.*;
 
 public final class ListaPacientes extends JPanel {
-    private static final String[] COLUMNAS = {"ORDEN", "PACIENTE", "MOTIVO DE ATENCIÓN", "TRIAJE", "PRIORIDAD", "LLEGADA"};
+    private static final String[] COLUMNAS = {"ORDEN", "PACIENTE", "MOTIVO DE ATENCIÓN", "TRIAJE", "PRIORIDAD", "LLEGADA", "ESPERA"};
     private final JLabel cantidad = texto("Sin pacientes", 12, AYUDA);
     private final JButton atender = boton("Atender al primero", "stethoscope", true);
+    private final JButton reevaluar = boton("Reevaluar", null, false);
     private final JButton irAdmision = boton("Ir a Admisión", null, false);
     private List<PacienteTriaje> episodios = List.of();
     private final JTable tabla = new JTable(new ModeloCola());
     private final JPanel aviso = transparente(new BorderLayout());
     private final JPanel vacio;
     private boolean abriendo;
+    private boolean reevaluando;
+    private LocalDateTime ahora;
+    private List<Integer> intervalos = List.of(0, 0, 0, 0, 0);
 
     public ListaPacientes() {
         super(new BorderLayout());
         setBackground(SUPERFICIE);
 
         JPanel cabecera = cabecera("Cola de espera", cantidad);
-        cabecera.add(atender, BorderLayout.EAST);
+        JPanel acciones = transparente(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        acciones.add(reevaluar);
+        acciones.add(atender);
+        cabecera.add(acciones, BorderLayout.EAST);
         JPanel superior = panel(new BorderLayout(), SUPERFICIE);
         superior.add(cabecera, BorderLayout.NORTH);
         superior.add(aviso);
@@ -37,6 +48,7 @@ public final class ListaPacientes extends JPanel {
         prepararTabla(tabla, 65);
         tabla.getAccessibleContext().setAccessibleName("Pacientes en espera ordenados por prioridad");
         configurarColumnas();
+        tabla.getSelectionModel().addListSelectionListener(e -> actualizarBoton());
         tabla.addComponentListener(new ComponentAdapter() {
             @Override public void componentResized(ComponentEvent e) { alturaPrimeraFila(); }
         });
@@ -58,8 +70,8 @@ public final class ListaPacientes extends JPanel {
     }
 
     private void configurarColumnas() {
-        int[] anchos = {62, 237, 273, 186, 116, 150};
-        int[] minimos = {61, 140, 142, 151, 83, 139};
+        int[] anchos = {62, 190, 218, 153, 82, 133, 145};
+        int[] minimos = {48, 112, 96, 67, 60, 123, 122};
         for (int columna = 0; columna < COLUMNAS.length; columna++) {
             var actual = tabla.getColumnModel().getColumn(columna);
             actual.setMinWidth(minimos[columna]);
@@ -71,7 +83,7 @@ public final class ListaPacientes extends JPanel {
     private JPanel pie() {
         JPanel pie = panel(new BorderLayout(), SUPERFICIE);
         pie.setBorder(BorderFactory.createCompoundBorder(linea(1, 0, 0, 0), margen(9, 20, 9, 20)));
-        JLabel criterio = texto("Nivel de triaje → prioridad → llegada", 11, SECUNDARIO);
+        JLabel criterio = texto("Triaje → prioridad → llegada → ID", 11, SECUNDARIO);
         criterio.setIcon(Iconos.obtener("list-ordered", 14, AYUDA));
         pie.add(criterio, BorderLayout.WEST);
         JPanel leyenda = transparente(new FlowLayout(FlowLayout.RIGHT, 7, 0));
@@ -84,6 +96,71 @@ public final class ListaPacientes extends JPanel {
         atender.addActionListener(evento -> {
             if (!episodios.isEmpty() && !abriendo) accion.accept(episodios.getFirst().id());
         });
+    }
+
+    public record Cambio(int nivel, int prioridad, String motivo) {}
+
+    public void alReevaluar(Consumer<PacienteTriaje> accion) {
+        reevaluar.addActionListener(e -> {
+            int fila = tabla.getSelectedRow();
+            if (fila >= 0 && fila < episodios.size()) accion.accept(episodios.get(fila));
+        });
+    }
+
+    public Optional<Cambio> pedirReevaluacion(PacienteTriaje episodio) {
+        var nivel = new JComboBox<>(new String[]{"T1", "T2", "T3", "T4", "T5"});
+        nivel.setSelectedIndex(episodio.triaje() - 1);
+        var prioridad = new JSpinner(new SpinnerNumberModel(episodio.prioridad(), 1, Integer.MAX_VALUE, 1));
+        var motivo = new JTextArea(4, 26);
+        motivo.setLineWrap(true);
+        motivo.setWrapStyleWord(true);
+        JPanel formulario = columna(null);
+        formulario.add(destacado("Visita " + episodio.id() + " · " + episodio.paciente().getNombre() + " "
+                + episodio.paciente().getApellidos(), 14, PETROLEO));
+        formulario.add(Box.createVerticalStrut(8));
+        var clasificacion = transparente(new FlowLayout(FlowLayout.LEFT, 9, 4));
+        clasificacion.setAlignmentX(LEFT_ALIGNMENT);
+        clasificacion.add(texto("Nivel", 13, TEXTO));
+        clasificacion.add(nivel);
+        clasificacion.add(texto("Prioridad", 13, TEXTO));
+        clasificacion.add(prioridad);
+        formulario.add(clasificacion);
+        formulario.add(texto("Motivo de reevaluación", 13, TEXTO));
+        var desplazamiento = new JScrollPane(motivo);
+        desplazamiento.setAlignmentX(LEFT_ALIGNMENT);
+        formulario.add(desplazamiento);
+        while (JOptionPane.showConfirmDialog(this, formulario, "Reevaluar visita",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+            try {
+                prioridad.commitEdit();
+                if (!motivo.getText().isBlank()) {
+                    return Optional.of(new Cambio(nivel.getSelectedIndex() + 1, (Integer) prioridad.getValue(), motivo.getText()));
+                }
+                Dialogos.advertir(this, "Completa el motivo de la reevaluación.");
+            } catch (java.text.ParseException ex) {
+                Dialogos.advertir(this, "La prioridad debe ser un número entero positivo.");
+            }
+        }
+        return Optional.empty();
+    }
+
+    public void mostrarReevaluando(boolean reevaluando) {
+        this.reevaluando = reevaluando;
+        actualizarBoton();
+    }
+
+    public void mostrarEspera(LocalDateTime ahora, List<Integer> intervalos) {
+        this.ahora = ahora;
+        this.intervalos = List.copyOf(intervalos);
+        tabla.repaint();
+    }
+
+    private String espera(PacienteTriaje episodio) {
+        if (ahora == null) return "—";
+        long minutos = Math.max(0, Duration.between(episodio.llegada(), ahora).toMinutes());
+        int intervalo = intervalos.get(episodio.triaje() - 1);
+        boolean aviso = intervalo > 0 && Duration.between(episodio.evaluado(), ahora).toMinutes() >= intervalo;
+        return minutos + " min" + (aviso ? " · Reevaluar" : "");
     }
 
     public void alIrAdmision(Runnable accion) { irAdmision.addActionListener(e -> accion.run()); }
@@ -142,7 +219,8 @@ public final class ListaPacientes extends JPanel {
     private void actualizarBoton() {
         atender.setText(abriendo ? "Abriendo…" : "Atender al primero");
         icono(atender, abriendo ? "loader-circle" : "stethoscope", true);
-        atender.setEnabled(!abriendo && !episodios.isEmpty());
+        atender.setEnabled(!abriendo && !reevaluando && !episodios.isEmpty());
+        reevaluar.setEnabled(!abriendo && !reevaluando && tabla.getSelectedRow() >= 0);
     }
 
     private final class ModeloCola extends AbstractTableModel {
@@ -161,6 +239,7 @@ public final class ListaPacientes extends JPanel {
                 case 3 -> "T" + visita.triaje() + " " + IndicadorTriaje.nombre(visita.triaje());
                 case 4 -> "P" + visita.prioridad();
                 case 5 -> FECHA.format(visita.llegada());
+                case 6 -> espera(visita);
                 default -> throw new IndexOutOfBoundsException(columna);
             };
         }
@@ -191,7 +270,7 @@ public final class ListaPacientes extends JPanel {
                 var c = new GridBagConstraints();
                 c.weightx = 1;
                 c.anchor = GridBagConstraints.WEST;
-                alineada.add(columna == 3 ? IndicadorTriaje.nivel(visita.triaje(), false)
+                alineada.add(columna == 3 ? IndicadorTriaje.nivel(visita.triaje(), t.getColumnModel().getColumn(columna).getWidth() < 137)
                         : IndicadorTriaje.prioridad(visita.prioridad()), c);
                 celda.add(alineada);
             }

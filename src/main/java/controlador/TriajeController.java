@@ -3,7 +3,9 @@ package controlador;
 import excepciones.OperacionInvalidaException;
 import interfaz.Dialogos;
 import interfaz.ListaPacientes;
+import java.awt.event.HierarchyEvent;
 import java.util.List;
+import javax.swing.Timer;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import objetos.PacienteTriaje;
@@ -11,6 +13,7 @@ import servicio.EventosTriaje;
 import servicio.ServicioTriaje;
 
 public final class TriajeController {
+    private record Cola(List<PacienteTriaje> episodios, List<Integer> intervalos) {}
     private record Apertura(PacienteTriaje episodio, List<PacienteTriaje> colaActual) {}
 
     private final ServicioTriaje triaje;
@@ -18,6 +21,7 @@ public final class TriajeController {
     private final Consumer<PacienteTriaje> abrirAtencion;
     private final IntConsumer actualizarTotal;
     private List<PacienteTriaje> mostrados = List.of();
+    private List<Integer> intervalos = List.of(0, 0, 0, 0, 0);
     private long consultaCola;
     private long primeroPorConfirmar = -1;
 
@@ -33,6 +37,17 @@ public final class TriajeController {
         this.abrirAtencion = abrirAtencion;
         this.actualizarTotal = actualizarTotal;
         vista.alAtender(id -> atender(id, primeroPorConfirmar == id));
+        vista.alReevaluar(this::reevaluar);
+        var temporizador = new Timer(30_000, e -> actualizarEspera());
+        vista.addHierarchyListener(e -> {
+            if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) == 0) return;
+            if (vista.isShowing()) {
+                actualizarEspera();
+                temporizador.start();
+            } else {
+                temporizador.stop();
+            }
+        });
         eventos.suscribir(evento -> {
             if (evento.tipo() != EventosTriaje.Tipo.PACIENTE_REGISTRADO) {
                 EjecutorSwing.enEdt(this::actualizar);
@@ -42,10 +57,32 @@ public final class TriajeController {
 
     public void actualizar() {
         long solicitud = ++consultaCola;
-        EjecutorSwing.ejecutar(triaje::pendientes, pendientes -> {
-            if (solicitud == consultaCola) mostrarCola(pendientes);
+        EjecutorSwing.ejecutar(() -> new Cola(triaje.pendientes(), triaje.intervalos()), cola -> {
+            if (solicitud == consultaCola) {
+                intervalos = cola.intervalos();
+                actualizarEspera();
+                mostrarCola(cola.episodios());
+            }
         }, mensaje -> {
             if (solicitud == consultaCola) Dialogos.advertir(vista, mensaje);
+        });
+    }
+
+    private void actualizarEspera() {
+        vista.mostrarEspera(triaje.ahora(), intervalos);
+    }
+
+    private void reevaluar(PacienteTriaje episodio) {
+        vista.pedirReevaluacion(episodio).ifPresent(cambio -> {
+            vista.mostrarReevaluando(true);
+            EjecutorSwing.ejecutar(() -> {
+                triaje.reevaluar(episodio.id(), cambio.nivel(), cambio.prioridad(), cambio.motivo());
+                return null;
+            }, ignorado -> vista.mostrarReevaluando(false), mensaje -> {
+                vista.mostrarReevaluando(false);
+                Dialogos.advertir(vista, mensaje);
+                actualizar();
+            });
         });
     }
 
