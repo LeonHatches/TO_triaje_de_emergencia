@@ -118,6 +118,28 @@ public final class BaseSQLite {
                             receta TEXT NOT NULL CHECK (length(trim(receta)) > 0)
                         )
                         """);
+                sql.executeUpdate("""
+                        CREATE TABLE IF NOT EXISTS reevaluaciones (
+                            id INTEGER PRIMARY KEY,
+                            episodio_id INTEGER NOT NULL REFERENCES episodios(id),
+                            nivel_anterior INTEGER NOT NULL REFERENCES triajes(nivel),
+                            prioridad_anterior INTEGER NOT NULL CHECK (prioridad_anterior > 0),
+                            nivel_nuevo INTEGER NOT NULL REFERENCES triajes(nivel),
+                            prioridad_nueva INTEGER NOT NULL CHECK (prioridad_nueva > 0),
+                            fecha TEXT NOT NULL,
+                            motivo TEXT NOT NULL CHECK (length(trim(motivo)) > 0)
+                        )
+                        """);
+                sql.executeUpdate("""
+                        CREATE INDEX IF NOT EXISTS reevaluaciones_por_episodio
+                        ON reevaluaciones(episodio_id, fecha, id)
+                        """);
+                sql.executeUpdate("""
+                        CREATE TABLE IF NOT EXISTS intervalos_reevaluacion (
+                            nivel INTEGER PRIMARY KEY REFERENCES triajes(nivel),
+                            minutos INTEGER NOT NULL CHECK (minutos BETWEEN 0 AND 1440)
+                        )
+                        """);
             }
             try (var nivel = conexion.prepareStatement("INSERT INTO triajes VALUES (?) ON CONFLICT(nivel) DO NOTHING");
                  var motivo = conexion.prepareStatement("""

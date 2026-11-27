@@ -9,6 +9,7 @@ import java.util.List;
 import objetos.Motivo;
 import objetos.Paciente;
 import objetos.PacienteTriaje;
+import objetos.Reevaluacion;
 import repositorio.TriajeRepository;
 
 public final class TriajeSQLite implements TriajeRepository {
@@ -45,6 +46,110 @@ public final class TriajeSQLite implements TriajeRepository {
                 }
             }
             return List.copyOf(episodios);
+        });
+    }
+
+    @Override
+    public String reevaluar(long id, int nivel, int prioridad, String razon, LocalDateTime fecha) {
+        return base.transaccion(conexion -> {
+            try (var registrar = conexion.prepareStatement("""
+                    INSERT INTO reevaluaciones(episodio_id, nivel_anterior, prioridad_anterior,
+                                               nivel_nuevo, prioridad_nueva, fecha, motivo)
+                    SELECT e.id, e.nivel, e.prioridad, ?, ?, ?, ? FROM episodios e
+                    WHERE e.id = ? AND e.estado = 'EN_ESPERA'
+                      AND (e.nivel <> ? OR e.prioridad <> ?) AND
+                    """ + FilasSQLite.EVALUADO + " <= ?");
+                 var actualizar = conexion.prepareStatement("""
+                    UPDATE episodios SET nivel = ?, prioridad = ? WHERE id = ? RETURNING dni
+                    """)) {
+                String instante = fecha.format(FilasSQLite.FECHA);
+                registrar.setInt(1, nivel);
+                registrar.setInt(2, prioridad);
+                registrar.setString(3, instante);
+                registrar.setString(4, razon);
+                registrar.setLong(5, id);
+                registrar.setInt(6, nivel);
+                registrar.setInt(7, prioridad);
+                registrar.setString(8, instante);
+                if (registrar.executeUpdate() != 1) {
+                    throw new OperacionInvalidaException(
+                            "Solo se puede reevaluar una visita en espera con un cambio de clasificación y una fecha válida.");
+                }
+                actualizar.setInt(1, nivel);
+                actualizar.setInt(2, prioridad);
+                actualizar.setLong(3, id);
+                try (var fila = actualizar.executeQuery()) {
+                    if (!fila.next()) throw new SQLException("No se pudo actualizar el episodio reevaluado.");
+                    return fila.getString(1);
+                }
+            }
+        });
+    }
+
+    @Override
+    public List<Reevaluacion> reevaluaciones(String dni) {
+        return base.consultar(conexion -> {
+            var historial = new ArrayList<Reevaluacion>();
+            try (var consulta = conexion.prepareStatement("""
+                    SELECT r.* FROM reevaluaciones r JOIN episodios e ON e.id = r.episodio_id
+                    WHERE e.dni = ? ORDER BY r.fecha DESC, r.id DESC
+                    """)) {
+                consulta.setString(1, dni);
+                try (var filas = consulta.executeQuery()) {
+                    while (filas.next()) {
+                        historial.add(new Reevaluacion(filas.getLong("episodio_id"), filas.getInt("nivel_anterior"),
+                                filas.getInt("prioridad_anterior"), filas.getInt("nivel_nuevo"),
+                                filas.getInt("prioridad_nueva"), LocalDateTime.parse(filas.getString("fecha"), FilasSQLite.FECHA),
+                                filas.getString("motivo")));
+                    }
+                }
+            }
+            return List.copyOf(historial);
+        });
+    }
+
+    @Override
+    public List<Integer> intervalos() {
+        return base.consultar(conexion -> {
+            var minutos = new ArrayList<Integer>();
+            try (var consulta = conexion.prepareStatement("""
+                    SELECT COALESCE(i.minutos, 0) FROM triajes t LEFT JOIN intervalos_reevaluacion i ON t.nivel = i.nivel
+                    ORDER BY t.nivel
+                    """); var filas = consulta.executeQuery()) {
+                while (filas.next()) minutos.add(filas.getInt(1));
+            }
+            return List.copyOf(minutos);
+        });
+    }
+
+    @Override
+    public void guardarIntervalos(List<Integer> minutos) {
+        base.transaccion(conexion -> {
+            try (var guardar = conexion.prepareStatement("""
+                    INSERT INTO intervalos_reevaluacion(nivel, minutos) VALUES (?, ?)
+                    ON CONFLICT(nivel) DO UPDATE SET minutos = excluded.minutos
+                    """)) {
+                for (int i = 0; i < minutos.size(); i++) {
+                    guardar.setInt(1, i + 1);
+                    guardar.setInt(2, minutos.get(i));
+                    guardar.addBatch();
+                }
+                guardar.executeBatch();
+            }
+            return null;
+        });
+    }
+
+    @Override
+    public int atendidosEntre(LocalDateTime desde, LocalDateTime hasta) {
+        return base.consultar(conexion -> {
+            try (var consulta = conexion.prepareStatement("SELECT COUNT(*) FROM atenciones WHERE fin >= ? AND fin < ?")) {
+                consulta.setString(1, desde.format(FilasSQLite.FECHA));
+                consulta.setString(2, hasta.format(FilasSQLite.FECHA));
+                try (var fila = consulta.executeQuery()) {
+                    return fila.getInt(1);
+                }
+            }
         });
     }
 

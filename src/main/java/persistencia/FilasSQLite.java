@@ -12,11 +12,15 @@ final class FilasSQLite {
     // Precisión fija para que el orden textual en SQLite coincida con el cronológico.
     static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSSSSSSSS");
 
+    static final String EVALUADO = """
+            COALESCE((SELECT MAX(r.fecha) FROM reevaluaciones r WHERE r.episodio_id = e.id), e.llegada)
+            """.strip();
+
     static final String COLUMNAS_EPISODIO = """
             e.id, e.llegada, e.estado, e.nivel AS nivel_episodio, e.prioridad AS prioridad_episodio,
             p.dni, p.nombre, p.apellidos, p.edad, p.domicilio,
             m.codigo, m.descripcion, m.nivel, m.prioridad
-            """;
+            """ + ", " + EVALUADO + " AS evaluado ";
     static final String TABLAS_EPISODIO = """
             FROM episodios e JOIN pacientes p ON p.dni = e.dni
             JOIN motivos m ON m.codigo = e.motivo_codigo
@@ -39,6 +43,7 @@ final class FilasSQLite {
         return new PacienteTriaje(fila.getLong("id"), paciente(fila), motivo(fila),
                 fila.getInt("nivel_episodio"), fila.getInt("prioridad_episodio"),
                 LocalDateTime.parse(fila.getString("llegada"), FECHA),
-                PacienteTriaje.Estado.valueOf(fila.getString("estado")));
+                PacienteTriaje.Estado.valueOf(fila.getString("estado")),
+                LocalDateTime.parse(fila.getString("evaluado"), FECHA));
     }
 }
