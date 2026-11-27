@@ -10,7 +10,7 @@ import javax.swing.*;
 import static interfaz.TemaVisual.*;
 
 public final class VentanaPrincipal extends JFrame {
-    private enum Seccion { ADMISION, COLA, PACIENTES, ATENCION }
+    private enum Seccion { MONITOREO, ADMISION, COLA, PACIENTES, ATENCION }
 
     private final CardLayout tarjetas = new CardLayout();
     private final JPanel contenido = new JPanel(tarjetas);
@@ -19,7 +19,7 @@ public final class VentanaPrincipal extends JFrame {
     private Runnable actualizarCola = () -> {};
     private AtencionPaciente atencion;
 
-    public VentanaPrincipal(PanelIngresarPaciente ingreso, ListaPacientes cola, BuscarPacientes busqueda) {
+    public VentanaPrincipal(Monitoreo monitoreo, PanelIngresarPaciente ingreso, ListaPacientes cola, BuscarPacientes busqueda) {
         super("Sistema de Triaje Médico");
         setSize(1280, 760);
         setMinimumSize(new Dimension(960, 620));
@@ -27,6 +27,7 @@ public final class VentanaPrincipal extends JFrame {
         setLocationRelativeTo(null);
 
         add(menu(), BorderLayout.WEST);
+        contenido.add(monitoreo, Seccion.MONITOREO.name());
         contenido.add(ingreso, Seccion.ADMISION.name());
         contenido.add(cola, Seccion.COLA.name());
         contenido.add(busqueda, Seccion.PACIENTES.name());
@@ -54,6 +55,7 @@ public final class VentanaPrincipal extends JFrame {
         emergencia.setBorder(margen(0, 19, 8, 0));
         opciones.add(emergencia);
 
+        agregarOpcion(opciones, "Monitoreo", "info", Seccion.MONITOREO);
         agregarOpcion(opciones, "Admisión", "clipboard-plus", Seccion.ADMISION);
         agregarOpcion(opciones, "Cola de espera", "list-ordered", Seccion.COLA);
         agregarOpcion(opciones, "Pacientes", "users-round", Seccion.PACIENTES);

@@ -2,16 +2,22 @@ package servicio;
 
 import excepciones.OperacionInvalidaException;
 import java.time.Clock;
+import java.time.Duration;
+import java.util.Arrays;
 import java.time.LocalDateTime;
 import java.util.List;
 import objetos.Motivo;
 import objetos.Paciente;
 import objetos.PacienteTriaje;
+import objetos.Reevaluacion;
 import objetos.Validacion;
 import repositorio.PacienteRepository;
 import repositorio.TriajeRepository;
 
 public final class ServicioTriaje {
+    public record Monitoreo(int enEspera, int enAtencion, int atendidosHoy, double promedioEsperaMinutos,
+                            List<Integer> distribucion) {}
+
     private final PacienteRepository pacientes;
     private final TriajeRepository repositorio;
     private final ColaAtencion cola;
@@ -50,6 +56,47 @@ public final class ServicioTriaje {
             eventos.publicar(EventosTriaje.Tipo.PACIENTE_REGISTRADO, paciente.getDni());
         }
         eventos.publicar(EventosTriaje.Tipo.EPISODIO_ENCOLADO, paciente.getDni());
+    }
+
+    public LocalDateTime ahora() {
+        return LocalDateTime.now(reloj);
+    }
+
+    public void reevaluar(long id, int nivel, int prioridad, String razon) {
+        Reevaluacion.validarClasificacion(nivel, prioridad);
+        String dni = repositorio.reevaluar(id, nivel, prioridad, Validacion.texto(razon, "Motivo de reevaluación"), ahora());
+        eventos.publicar(EventosTriaje.Tipo.EPISODIO_REEVALUADO, dni);
+    }
+
+    public List<Reevaluacion> reevaluaciones(String dni) {
+        return repositorio.reevaluaciones(Validacion.dni(dni));
+    }
+
+    public List<Integer> intervalos() {
+        return repositorio.intervalos();
+    }
+
+    public void guardarIntervalos(List<Integer> minutos) {
+        if (minutos == null || minutos.size() != 5 || minutos.stream().anyMatch(n -> n == null || n < 0 || n > 1440)) {
+            throw new OperacionInvalidaException("Indica entre 0 y 1440 minutos para cada nivel de triaje.");
+        }
+        repositorio.guardarIntervalos(List.copyOf(minutos));
+        eventos.publicar(EventosTriaje.Tipo.INTERVALOS_ACTUALIZADOS, null);
+    }
+
+    public Monitoreo monitoreo() {
+        var ahora = ahora();
+        var pendientes = repositorio.pendientes();
+        int[] niveles = new int[5];
+        double espera = 0;
+        for (var episodio : pendientes) {
+            niveles[episodio.triaje() - 1]++;
+            espera += Math.max(0, Duration.between(episodio.llegada(), ahora).toSeconds()) / 60.0;
+        }
+        var desde = ahora.toLocalDate().atStartOfDay();
+        int atendidos = repositorio.atendidosEntre(desde, desde.plusDays(1));
+        return new Monitoreo(pendientes.size(), 0, atendidos, pendientes.isEmpty() ? 0 : espera / pendientes.size(),
+                Arrays.stream(niveles).boxed().toList());
     }
 
     public List<PacienteTriaje> pendientes() {

@@ -1,12 +1,14 @@
 package app;
 
 import controlador.AtencionController;
+import controlador.MonitoreoController;
 import controlador.PacienteController;
 import controlador.TriajeController;
 import excepciones.PersistenciaException;
 import interfaz.BuscarPacientes;
 import interfaz.Dialogos;
 import interfaz.ListaPacientes;
+import interfaz.Monitoreo;
 import interfaz.PanelIngresarPaciente;
 import interfaz.PantallaBienvenida;
 import interfaz.TemaVisual;
@@ -54,7 +56,9 @@ public final class Aplicacion {
                     var ingreso = new PanelIngresarPaciente(motivos);
                     var lista = new ListaPacientes();
                     var busqueda = new BuscarPacientes();
-                    var ventana = new VentanaPrincipal(ingreso, lista, busqueda);
+                    var monitoreo = new Monitoreo();
+                    var ventana = new VentanaPrincipal(monitoreo, ingreso, lista, busqueda);
+                    new MonitoreoController(servicioTriaje, eventos, monitoreo);
                     new PacienteController(servicioPacientes, servicioTriaje, eventos, ingreso, busqueda);
                     var controladorAtencion = new AtencionController(servicioAtencion, ventana);
                     var controladorTriaje = new TriajeController(servicioTriaje, eventos, lista,
