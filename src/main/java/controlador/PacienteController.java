@@ -9,14 +9,15 @@ import java.util.EnumMap;
 import java.util.Map;
 import java.util.Optional;
 import objetos.Paciente;
+import objetos.SituacionPaciente;
 import objetos.Validacion;
 import servicio.EventosTriaje;
 import servicio.ServicioPacientes;
 import servicio.ServicioTriaje;
 
 public final class PacienteController {
-    private record Ingreso(Optional<Paciente> paciente, int posicion) {}
-    private record Consulta(ServicioPacientes.Ficha ficha, int posicion) {}
+    private record Ingreso(Optional<Paciente> paciente, SituacionPaciente situacion) {}
+    private record Consulta(ServicioPacientes.Ficha ficha, SituacionPaciente situacion) {}
 
     private final ServicioPacientes pacientes;
     private final ServicioTriaje triaje;
@@ -61,13 +62,13 @@ public final class PacienteController {
         }
         EjecutorSwing.ejecutar(() -> {
             var paciente = pacientes.buscar(documento);
-            return new Ingreso(paciente, paciente.isPresent() ? triaje.posicionPendiente(documento) : 0);
+            return new Ingreso(paciente, paciente.isPresent() ? triaje.situacion(documento) : new SituacionPaciente(0, false));
         }, resultado -> {
             altaNueva = resultado.paciente().isEmpty();
             if (resultado.paciente().isPresent()) {
                 dniIngreso = documento;
                 ingreso.mostrarOcupado(false);
-                ingreso.mostrarPaciente(resultado.paciente().get(), resultado.posicion());
+                ingreso.mostrarPaciente(resultado.paciente().get(), resultado.situacion());
             } else {
                 boolean confirmado = Dialogos.confirmarAlta(ingreso, documento);
                 ingreso.mostrarOcupado(false);
@@ -125,8 +126,8 @@ public final class PacienteController {
         String dni = dniIngreso;
         if (dni == null) return;
         long solicitud = ++consultaPendiente;
-        EjecutorSwing.ejecutar(() -> triaje.posicionPendiente(dni), posicion -> {
-            if (solicitud == consultaPendiente && dni.equals(dniIngreso)) ingreso.mostrarPosicion(posicion);
+        EjecutorSwing.ejecutar(() -> triaje.situacion(dni), situacion -> {
+            if (solicitud == consultaPendiente && dni.equals(dniIngreso)) ingreso.mostrarSituacion(situacion);
         }, mensaje -> {});
     }
 
@@ -146,13 +147,13 @@ public final class PacienteController {
     private void mostrarFicha(String dni) {
         long solicitud = ++consultaFicha;
         EjecutorSwing.ejecutar(() -> pacientes.buscarFicha(dni).map(ficha ->
-                new Consulta(ficha, triaje.posicionPendiente(dni))), consulta -> {
+                new Consulta(ficha, triaje.situacion(dni))), consulta -> {
             if (solicitud != consultaFicha) return;
             if (consulta.isEmpty()) {
                 busqueda.mostrarNoEncontrado();
             } else {
                 var resultado = consulta.get();
-                busqueda.mostrarFicha(resultado.ficha().paciente(), resultado.ficha().historial(), resultado.posicion());
+                busqueda.mostrarFicha(resultado.ficha().paciente(), resultado.ficha().historial(), resultado.situacion());
             }
         }, mensaje -> {
             if (solicitud == consultaFicha) busqueda.mostrarErrorConsulta(mensaje);

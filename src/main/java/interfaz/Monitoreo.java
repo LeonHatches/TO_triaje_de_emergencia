@@ -13,6 +13,7 @@ import static interfaz.TemaVisual.*;
 public final class Monitoreo extends JPanel {
     private final JButton configurar = boton("Intervalos de reevaluación", null, false);
     private final JLabel[] valores = new JLabel[4];
+    private final JLabel puestos = texto("Puestos disponibles: —", 13, SECUNDARIO);
     private final JProgressBar[] niveles = new JProgressBar[5];
 
     public Monitoreo() {
@@ -56,6 +57,8 @@ public final class Monitoreo extends JPanel {
         var ancla = transparente(new BorderLayout());
         ancla.add(distribucion, BorderLayout.NORTH);
         cuerpo.add(ancla);
+        puestos.setBorder(margen(0, 3, 0, 0));
+        cuerpo.add(puestos, BorderLayout.SOUTH);
         add(scroll(cuerpo));
     }
 
@@ -69,6 +72,7 @@ public final class Monitoreo extends JPanel {
         valores[2].setText(Integer.toString(resumen.atendidosHoy()));
         valores[3].setText(resumen.enEspera() == 0 ? "—"
                 : String.format(Locale.getDefault(), "%.1f min", resumen.promedioEsperaMinutos()));
+        puestos.setText("Puestos disponibles: " + resumen.puestosDisponibles() + " de " + resumen.puestosTotales());
         for (int i = 0; i < niveles.length; i++) {
             int cantidad = resumen.distribucion().get(i);
             niveles[i].setMaximum(Math.max(1, resumen.enEspera()));

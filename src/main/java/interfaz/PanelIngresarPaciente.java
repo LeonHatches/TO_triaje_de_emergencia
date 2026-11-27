@@ -12,6 +12,7 @@ import java.util.function.Function;
 import javax.swing.*;
 import objetos.Motivo;
 import objetos.Paciente;
+import objetos.SituacionPaciente;
 import static interfaz.TemaVisual.*;
 
 public final class PanelIngresarPaciente extends JPanel {
@@ -49,10 +50,11 @@ public final class PanelIngresarPaciente extends JPanel {
     private Consumer<Formulario> guardar = formulario -> {};
     private Function<Formulario, Map<Campo, String>> validar = formulario -> Map.of();
     private Runnable alVerCola = () -> {};
+    private Runnable alVerPuestos = () -> {};
     private Estado estado = Estado.INICIAL;
     private boolean ocupado;
     private boolean reconfigurando;
-    private int posicion;
+    private SituacionPaciente situacion = new SituacionPaciente(0, false);
     private String avisoDni;
 
     public PanelIngresarPaciente(List<Motivo> catalogo) {
@@ -220,6 +222,7 @@ public final class PanelIngresarPaciente extends JPanel {
     public void alEnviar(Consumer<Formulario> accion) { guardar = accion; }
     public void alValidar(Function<Formulario, Map<Campo, String>> accion) { validar = accion; }
     public void alVerCola(Runnable accion) { alVerCola = accion; }
+    public void alVerPuestos(Runnable accion) { alVerPuestos = accion; }
 
     public void prepararBusqueda() {
         limpiarFormulario(false);
@@ -227,28 +230,28 @@ public final class PanelIngresarPaciente extends JPanel {
     }
 
     public void mostrarNuevo(String documento) {
-        cambiarIdentidad(Estado.NUEVO, documento, "", "", "", "", 0);
+        cambiarIdentidad(Estado.NUEVO, documento, "", "", "", "", new SituacionPaciente(0, false));
         nombres.requestFocusInWindow();
     }
 
-    public void mostrarPaciente(Paciente paciente, int posicion) {
+    public void mostrarPaciente(Paciente paciente, SituacionPaciente situacion) {
         cambiarIdentidad(Estado.REGISTRADO, paciente.getDni(), paciente.getNombre(), paciente.getApellidos(),
-                Integer.toString(paciente.getEdad()), paciente.getDomicilio(), posicion);
-        if (posicion == 0) motivos.requestFocusInWindow();
+                Integer.toString(paciente.getEdad()), paciente.getDomicilio(), situacion);
+        if (!situacion.activa()) motivos.requestFocusInWindow();
     }
 
-    public void mostrarPosicion(int posicion) {
+    public void mostrarSituacion(SituacionPaciente situacion) {
         if (estado == Estado.REGISTRADO) {
-            this.posicion = posicion;
+            this.situacion = situacion;
             actualizar();
         }
     }
 
     private void cambiarIdentidad(Estado siguiente, String documento, String nombre, String apellido,
-                                   String años, String dirección, int posicion) {
+                                   String años, String dirección, SituacionPaciente situacion) {
         reconfigurando = true;
         estado = siguiente;
-        this.posicion = posicion;
+        this.situacion = situacion;
         avisoDni = null;
         revisados.clear();
         dni.setText(documento);
@@ -264,7 +267,7 @@ public final class PanelIngresarPaciente extends JPanel {
     public void limpiarFormulario() { limpiarFormulario(true); }
 
     private void limpiarFormulario(boolean borrarDni) {
-        cambiarIdentidad(Estado.INICIAL, borrarDni ? "" : dni.getText(), "", "", "", "", 0);
+        cambiarIdentidad(Estado.INICIAL, borrarDni ? "" : dni.getText(), "", "", "", "", new SituacionPaciente(0, false));
         if (borrarDni) dni.requestFocusInWindow();
     }
 
@@ -286,7 +289,7 @@ public final class PanelIngresarPaciente extends JPanel {
     }
 
     private void enviar() {
-        if (estado == Estado.INICIAL || ocupado || posicion > 0) return;
+        if (estado == Estado.INICIAL || ocupado || situacion.activa()) return;
         revisados.addAll(EnumSet.allOf(Campo.class));
         Formulario formulario = formulario();
         actualizar();
@@ -319,7 +322,7 @@ public final class PanelIngresarPaciente extends JPanel {
             campo.putClientProperty("JTextField.trailingIcon", estado == Estado.REGISTRADO
                     ? Iconos.obtener("lock-keyhole", 14, AYUDA) : null);
         }
-        motivos.setEnabled(!inicial && !ocupado && posicion == 0);
+        motivos.setEnabled(!inicial && !ocupado && !situacion.activa());
         motivos.setBackground(motivos.isEnabled() ? SUPERFICIE : LECTURA);
         cancelar.setVisible(!inicial);
         cancelar.setEnabled(!ocupado);
@@ -329,8 +332,8 @@ public final class PanelIngresarPaciente extends JPanel {
         enviar.setText(ocupado && !inicial ? "Guardando…" : inicial || nuevo ? "Registrar paciente" : "Agregar a la cola");
         icono(enviar, ocupado && !inicial ? "loader-circle" : inicial || nuevo ? "user-round-plus" : "list-plus", true);
 
-        Map<Campo, String> errores = inicial || posicion > 0 ? Map.of() : validar.apply(formulario());
-        enviar.setEnabled(!inicial && !ocupado && posicion == 0 && errores.isEmpty());
+        Map<Campo, String> errores = inicial || situacion.activa() ? Map.of() : validar.apply(formulario());
+        enviar.setEnabled(!inicial && !ocupado && !situacion.activa() && errores.isEmpty());
         StringBuilder resumen = new StringBuilder();
         entradas.forEach((clave, entrada) -> {
             String error = revisados.contains(clave) ? errores.get(clave) : null;
@@ -352,11 +355,16 @@ public final class PanelIngresarPaciente extends JPanel {
         mensajes.removeAll();
         if (avisoDni != null) {
             mensajes.add(aviso(AvisoEnLinea.Tipo.ERROR, avisoDni, null));
-        } else if (posicion > 0) {
+        } else if (situacion.enAtencion()) {
+            JButton ver = boton("Ver atenciones", null, false);
+            ver.addActionListener(e -> alVerPuestos.run());
+            mensajes.add(aviso(AvisoEnLinea.Tipo.ADVERTENCIA,
+                    "Este paciente tiene una atención activa. Podrá volver a ingresar al finalizar.", ver));
+        } else if (situacion.posicion() > 0) {
             JButton ver = boton("Ver cola", null, false);
             ver.addActionListener(e -> alVerCola.run());
             mensajes.add(aviso(AvisoEnLinea.Tipo.ADVERTENCIA, "Este paciente ya tiene una visita pendiente en la posición "
-                    + posicion + " de la cola. Podrá volver a ingresar después de ser atendido.", ver));
+                    + situacion.posicion() + " de la cola. Podrá volver a ingresar después de ser atendido.", ver));
         } else if (!resumen.isEmpty()) {
             mensajes.add(aviso(AvisoEnLinea.Tipo.ERROR, "Revisa los campos obligatorios: " + resumen + ".", null));
         }
@@ -372,7 +380,7 @@ public final class PanelIngresarPaciente extends JPanel {
 
     private void mostrarClasificacion() {
         clasificacion.removeAll();
-        Motivo elegido = posicion == 0 ? (Motivo) motivos.getSelectedItem() : null;
+        Motivo elegido = !situacion.activa() ? (Motivo) motivos.getSelectedItem() : null;
         if (elegido == null) {
             JLabel sinClasificar = texto("Nivel y prioridad", 12, AYUDA);
             sinClasificar.setBorder(BorderFactory.createCompoundBorder(

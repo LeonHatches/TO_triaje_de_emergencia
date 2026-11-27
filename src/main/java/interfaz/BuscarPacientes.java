@@ -6,6 +6,7 @@ import java.util.function.Consumer;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import objetos.Paciente;
+import objetos.SituacionPaciente;
 import objetos.Registro;
 import static interfaz.TemaVisual.*;
 
@@ -80,11 +81,11 @@ public final class BuscarPacientes extends JPanel {
         icono(buscar, cargando ? "loader-circle" : "search", true);
     }
 
-    public void mostrarFicha(Paciente paciente, List<Registro> historial, int posicion) {
+    public void mostrarFicha(Paciente paciente, List<Registro> historial, SituacionPaciente situacion) {
         mostrarCargando(false);
         registros = List.copyOf(historial);
         JPanel ficha = panel(new BorderLayout(), SUPERFICIE);
-        ficha.add(identidad(paciente, posicion), BorderLayout.NORTH);
+        ficha.add(identidad(paciente, situacion), BorderLayout.NORTH);
 
         JPanel cuerpo = panel(new BorderLayout(), SUPERFICIE);
         JPanel encabezado = panel(new BorderLayout(), SUPERFICIE);
@@ -105,7 +106,7 @@ public final class BuscarPacientes extends JPanel {
         mostrar(ficha);
     }
 
-    private JPanel identidad(Paciente paciente, int posicion) {
+    private JPanel identidad(Paciente paciente, SituacionPaciente situacion) {
         JPanel encabezado = panel(new GridBagLayout(), SUPERFICIE);
         encabezado.setBorder(BorderFactory.createCompoundBorder(linea(0, 0, 1, 0), margen(19, 26, 17, 26)));
         JLabel iniciales = titulo(Iniciales.de(paciente), 16, Color.WHITE);
@@ -120,8 +121,9 @@ public final class BuscarPacientes extends JPanel {
         nombre.setRows(2);
         nombre.setAlignmentX(LEFT_ALIGNMENT);
         identidad.add(nombre);
-        if (posicion > 0) {
-            JLabel espera = insignia("En espera · posición " + posicion, AVISO, AVISO_FONDO, AVISO_BORDE);
+        if (situacion.activa()) {
+            JLabel espera = situacion.enAtencion() ? insignia("En atención", INFO, INFO_FONDO, INFO_BORDE)
+                    : insignia("En espera · posición " + situacion.posicion(), AVISO, AVISO_FONDO, AVISO_BORDE);
             espera.setAlignmentX(LEFT_ALIGNMENT);
             identidad.add(espera);
         }

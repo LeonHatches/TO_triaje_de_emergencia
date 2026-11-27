@@ -11,6 +11,7 @@ import interfaz.ListaPacientes;
 import interfaz.Monitoreo;
 import interfaz.PanelIngresarPaciente;
 import interfaz.PantallaBienvenida;
+import interfaz.PuestosAtencion;
 import interfaz.TemaVisual;
 import interfaz.VentanaPrincipal;
 import java.nio.file.InvalidPathException;
@@ -57,12 +58,13 @@ public final class Aplicacion {
                     var lista = new ListaPacientes();
                     var busqueda = new BuscarPacientes();
                     var monitoreo = new Monitoreo();
-                    var ventana = new VentanaPrincipal(monitoreo, ingreso, lista, busqueda);
+                    var puestos = new PuestosAtencion();
+                    var ventana = new VentanaPrincipal(monitoreo, ingreso, lista, puestos, busqueda);
                     new MonitoreoController(servicioTriaje, eventos, monitoreo);
                     new PacienteController(servicioPacientes, servicioTriaje, eventos, ingreso, busqueda);
-                    var controladorAtencion = new AtencionController(servicioAtencion, ventana);
+                    var controladorAtencion = new AtencionController(servicioAtencion, servicioTriaje, eventos, ventana, puestos);
                     var controladorTriaje = new TriajeController(servicioTriaje, eventos, lista,
-                            controladorAtencion::mostrar, ventana::mostrarCantidadEnCola);
+                            controladorAtencion::asignarDesdeCola, ventana::mostrarCantidadEnCola);
                     ventana.alMostrarCola(controladorTriaje::actualizar);
                     ventana.setVisible(true);
                     controladorTriaje.actualizar();
