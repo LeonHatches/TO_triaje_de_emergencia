@@ -18,6 +18,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import objetos.Paciente;
 import objetos.PacienteTriaje;
+import objetos.PuestoAtencion;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import persistencia.AtencionesSQLite;
@@ -124,7 +125,7 @@ class FlujoSQLiteTest {
         var noche = abrir(NOCHE);
         registrar(noche, "00000001", 301);
         long id = noche.triaje().pendientes().getFirst().id();
-        var consulta = noche.atencion().abrir(noche.triaje().seleccionarSiguiente(id));
+        var consulta = noche.atencion().asignar(1, id);
 
         var madrugada = abrir(NOCHE.plusSeconds(120));
         registrar(madrugada, "00000002", 101);
@@ -133,7 +134,8 @@ class FlujoSQLiteTest {
                 () -> madrugada.atencion().finalizar(consulta, " ", "Indicación ficticia"));
         assertThrows(OperacionInvalidaException.class,
                 () -> madrugada.atencion().finalizar(consulta, "Caso ficticio", null));
-        assertEquals(2, madrugada.triaje().pendientes().size());
+        assertEquals(1, madrugada.triaje().pendientes().size());
+        assertEquals(consulta, madrugada.atencion().reanudar(1, id));
         assertTrue(madrugada.pacientes().consultarFicha("00000001").historial().isEmpty());
 
         madrugada.atencion().finalizar(consulta, "Caso ficticio", "Indicación ficticia");
@@ -180,16 +182,18 @@ class FlujoSQLiteTest {
         ejecutarSQL("DROP TRIGGER fallar_encolado");
         registrar(app, "00000003", 101);
         var episodio = app.triaje().pendientes().getFirst();
-        var consulta = app.atencion().abrir(episodio);
+        var consulta = app.atencion().asignar(1, episodio.id());
         ejecutarSQL("""
                 CREATE TRIGGER fallar_atencion BEFORE INSERT ON atenciones
                 BEGIN SELECT RAISE(ABORT, 'Fallo simulado'); END
                 """);
         assertThrows(PersistenciaException.class,
                 () -> app.atencion().finalizar(consulta, "Caso ficticio", "Receta ficticia"));
-        assertEquals(episodio, app.triaje().pendientes().getFirst());
+        assertTrue(app.triaje().pendientes().isEmpty());
+        assertEquals(consulta, app.atencion().reanudar(1, episodio.id()));
         assertTrue(app.pacientes().consultarFicha("00000003").historial().isEmpty());
-        assertEquals(2, eventos.size());
+        assertEquals(3, eventos.size());
+        assertEquals(EventosTriaje.Tipo.ATENCION_ASIGNADA, eventos.getLast().tipo());
 
         ejecutarSQL("DROP TRIGGER fallar_atencion");
         app.atencion().finalizar(consulta, "Caso ficticio", "Receta ficticia");
@@ -210,7 +214,7 @@ class FlujoSQLiteTest {
         var primera = abrir(NOCHE);
         var segunda = abrir(NOCHE);
         registrar(primera, "00000007", 101);
-        var consulta = primera.atencion().abrir(primera.triaje().pendientes().getFirst());
+        var consulta = primera.atencion().asignar(1, primera.triaje().pendientes().getFirst().id());
 
         var salida = new CountDownLatch(1);
         try (var hilos = Executors.newFixedThreadPool(2)) {
@@ -223,7 +227,7 @@ class FlujoSQLiteTest {
         assertEquals(1, segunda.pacientes().consultarFicha("00000007").historial().size());
     }
 
-    private Callable<Boolean> finalizar(Sistema app, ServicioAtencion.Consulta consulta, CountDownLatch salida) {
+    private Callable<Boolean> finalizar(Sistema app, PuestoAtencion consulta, CountDownLatch salida) {
         return () -> {
             salida.await();
             try {

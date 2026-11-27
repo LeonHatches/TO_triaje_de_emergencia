@@ -94,7 +94,7 @@ class ControladoresSwingTest {
                 .filter(JLabel.class::isInstance).map(JLabel.class::cast)
                 .anyMatch(etiqueta -> etiqueta.getText().contains("todavía no tiene un historial"))));
 
-        servicioAtencion.finalizar(servicioAtencion.abrir(episodio), "Caso ficticio", "Receta ficticia");
+        servicioAtencion.finalizar(servicioAtencion.asignar(1, episodio.id()), "Caso ficticio", "Receta ficticia");
         esperar(() -> enEdt(() -> vistas.tabla.getRowCount() == 0 && componentes(vistas.busqueda)
                 .filter(JTable.class::isInstance).map(JTable.class::cast)
                 .anyMatch(historial -> "Receta ficticia".equals(historial.getValueAt(0, 3)))));
