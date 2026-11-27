@@ -15,7 +15,10 @@ public interface TriajeRepository {
     List<Reevaluacion> reevaluaciones(String dni);
     List<Integer> intervalos();
     void guardarIntervalos(List<Integer> minutos);
-    int atendidosEntre(LocalDateTime desde, LocalDateTime hasta);
+    record Conteo(int enAtencion, int atendidosHoy, int puestos) {}
+
+    Conteo conteo(LocalDateTime desde, LocalDateTime hasta);
+    boolean enAtencion(String dni);
 
     /** Si es un paciente nuevo, guarda sus datos y el episodio en una sola operación. */
     void ingresar(Paciente paciente, boolean nuevo, Motivo motivo, LocalDateTime llegada);
