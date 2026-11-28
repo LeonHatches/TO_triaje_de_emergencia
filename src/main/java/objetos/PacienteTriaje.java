@@ -5,7 +5,7 @@ import java.time.LocalDateTime;
 
 public record PacienteTriaje(long id, Paciente paciente, Motivo motivo, int triaje, int prioridad,
                              LocalDateTime llegada, Estado estado, LocalDateTime evaluado) {
-    public enum Estado { EN_ESPERA, ATENDIDO }
+    public enum Estado { EN_ESPERA, EN_ATENCION, ATENDIDO }
 
     public PacienteTriaje(long id, Paciente paciente, Motivo motivo, int triaje, int prioridad,
                           LocalDateTime llegada, Estado estado) {

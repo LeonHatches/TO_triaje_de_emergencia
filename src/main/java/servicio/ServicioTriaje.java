@@ -10,13 +10,14 @@ import objetos.Motivo;
 import objetos.Paciente;
 import objetos.PacienteTriaje;
 import objetos.Reevaluacion;
+import objetos.SituacionPaciente;
 import objetos.Validacion;
 import repositorio.PacienteRepository;
 import repositorio.TriajeRepository;
 
 public final class ServicioTriaje {
     public record Monitoreo(int enEspera, int enAtencion, int atendidosHoy, double promedioEsperaMinutos,
-                            List<Integer> distribucion) {}
+                            List<Integer> distribucion, int puestosDisponibles, int puestosTotales) {}
 
     private final PacienteRepository pacientes;
     private final TriajeRepository repositorio;
@@ -94,9 +95,10 @@ public final class ServicioTriaje {
             espera += Math.max(0, Duration.between(episodio.llegada(), ahora).toSeconds()) / 60.0;
         }
         var desde = ahora.toLocalDate().atStartOfDay();
-        int atendidos = repositorio.atendidosEntre(desde, desde.plusDays(1));
-        return new Monitoreo(pendientes.size(), 0, atendidos, pendientes.isEmpty() ? 0 : espera / pendientes.size(),
-                Arrays.stream(niveles).boxed().toList());
+        var conteo = repositorio.conteo(desde, desde.plusDays(1));
+        return new Monitoreo(pendientes.size(), conteo.enAtencion(), conteo.atendidosHoy(),
+                pendientes.isEmpty() ? 0 : espera / pendientes.size(), Arrays.stream(niveles).boxed().toList(),
+                conteo.puestos() - conteo.enAtencion(), conteo.puestos());
     }
 
     public List<PacienteTriaje> pendientes() {
@@ -112,6 +114,11 @@ public final class ServicioTriaje {
             posicion++;
         }
         return 0;
+    }
+
+    public SituacionPaciente situacion(String dni) {
+        int posicion = posicionPendiente(dni);
+        return new SituacionPaciente(posicion, posicion == 0 && repositorio.enAtencion(Validacion.dni(dni)));
     }
 
     public PacienteTriaje seleccionarSiguiente(long id) {

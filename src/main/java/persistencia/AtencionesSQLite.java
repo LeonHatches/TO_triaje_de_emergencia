@@ -2,9 +2,12 @@ package persistencia;
 
 import estructuras.linkedlist.LinkedList;
 import excepciones.OperacionInvalidaException;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import objetos.PuestoAtencion;
 import objetos.Registro;
 import repositorio.AtencionRepository;
 
@@ -41,11 +44,84 @@ public final class AtencionesSQLite implements AtencionRepository {
     }
 
     @Override
-    public void finalizar(Registro registro) {
+    public List<PuestoAtencion> puestos() {
+        return base.consultar(this::puestos);
+    }
+
+    private List<PuestoAtencion> puestos(Connection conexion) throws SQLException {
+        var puestos = new ArrayList<PuestoAtencion>();
+        try (var consulta = conexion.prepareStatement("SELECT " + FilasSQLite.COLUMNAS_EPISODIO + """
+                , u.numero, e.inicio_atencion
+                FROM puestos u
+                LEFT JOIN episodios e ON e.puesto = u.numero
+                LEFT JOIN pacientes p ON p.dni = e.dni
+                LEFT JOIN motivos m ON m.codigo = e.motivo_codigo
+                ORDER BY u.numero
+                """); var filas = consulta.executeQuery()) {
+            while (filas.next()) {
+                int numero = filas.getInt("numero");
+                String inicio = filas.getString("inicio_atencion");
+                puestos.add(inicio == null ? new PuestoAtencion(numero, null, null)
+                        : new PuestoAtencion(numero, FilasSQLite.episodio(filas), LocalDateTime.parse(inicio, FilasSQLite.FECHA)));
+            }
+        }
+        return List.copyOf(puestos);
+    }
+
+    @Override
+    public void configurarPuestos(int cantidad) {
+        base.transaccion(conexion -> {
+            if (puestos(conexion).stream().anyMatch(puesto -> puesto.ocupado() && puesto.numero() > cantidad)) {
+                throw new OperacionInvalidaException("Finaliza las atenciones de los puestos que quieres retirar.");
+            }
+            try (var reducir = conexion.prepareStatement("DELETE FROM puestos WHERE numero > ?");
+                 var ampliar = conexion.prepareStatement("INSERT INTO puestos(numero) VALUES (?) ON CONFLICT DO NOTHING")) {
+                reducir.setInt(1, cantidad);
+                reducir.executeUpdate();
+                for (int numero = 1; numero <= cantidad; numero++) {
+                    ampliar.setInt(1, numero);
+                    ampliar.addBatch();
+                }
+                ampliar.executeBatch();
+            }
+            return null;
+        });
+    }
+
+    @Override
+    public PuestoAtencion asignar(int puesto, long idEsperado, LocalDateTime inicio) {
+        return base.transaccion(conexion -> {
+            // El orden coincide con PrioridadTriaje y se comprueba dentro de la escritura.
+            try (var asignar = conexion.prepareStatement("""
+                    UPDATE episodios SET estado = 'EN_ATENCION', puesto = ?, inicio_atencion = ?
+                    WHERE estado = 'EN_ESPERA' AND id = ? AND llegada <= ? AND id = (
+                        SELECT id FROM episodios WHERE estado = 'EN_ESPERA'
+                        ORDER BY nivel, prioridad, llegada, id LIMIT 1
+                    )
+                    AND EXISTS (SELECT 1 FROM puestos WHERE numero = ?)
+                    AND NOT EXISTS (SELECT 1 FROM episodios WHERE puesto = ?)
+                    """)) {
+                String instante = inicio.format(FilasSQLite.FECHA);
+                asignar.setInt(1, puesto);
+                asignar.setString(2, instante);
+                asignar.setLong(3, idEsperado);
+                asignar.setString(4, instante);
+                asignar.setInt(5, puesto);
+                asignar.setInt(6, puesto);
+                if (asignar.executeUpdate() != 1) {
+                    throw new OperacionInvalidaException("La cola o la disponibilidad del puesto cambió. Revisa los datos e inténtalo otra vez.");
+                }
+            }
+            return puestos(conexion).stream().filter(p -> p.numero() == puesto).findFirst().orElseThrow();
+        });
+    }
+
+    @Override
+    public void finalizar(int puesto, Registro registro) {
         base.transaccion(conexion -> {
             try (var episodio = conexion.prepareStatement("""
-                    UPDATE episodios SET estado = 'ATENDIDO'
-                    WHERE id = ? AND dni = ? AND estado = 'EN_ESPERA' AND llegada <= ?
+                    UPDATE episodios SET estado = 'ATENDIDO', puesto = NULL, inicio_atencion = NULL
+                    WHERE id = ? AND dni = ? AND estado = 'EN_ATENCION' AND puesto = ? AND inicio_atencion = ?
                     """);
                  var atencion = conexion.prepareStatement("""
                     INSERT INTO atenciones(episodio_id, inicio, fin, enfermedad, receta) VALUES (?, ?, ?, ?, ?)
@@ -53,9 +129,10 @@ public final class AtencionesSQLite implements AtencionRepository {
                 String inicio = registro.inicio().format(FilasSQLite.FECHA);
                 episodio.setLong(1, registro.episodio().id());
                 episodio.setString(2, registro.episodio().paciente().getDni());
-                episodio.setString(3, inicio);
+                episodio.setInt(3, puesto);
+                episodio.setString(4, inicio);
                 if (episodio.executeUpdate() != 1) {
-                    throw new OperacionInvalidaException("El episodio ya no está pendiente de atención o su fecha de inicio es inválida.");
+                    throw new OperacionInvalidaException("La atención ya no está asignada a este puesto.");
                 }
 
                 atencion.setLong(1, registro.episodio().id());

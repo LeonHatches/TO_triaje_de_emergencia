@@ -14,18 +14,18 @@ public final class AtencionPaciente extends JPanel {
     private final JLabel errorReceta = etiquetaError();
     private final JPanel validacion = transparente(new BorderLayout());
     private final JButton guardar = boton("Guardar atención", "save", true);
-    private final JButton cancelar = boton("Cancelar", null, false);
+    private final JButton cancelar = boton("Volver a puestos", null, false);
     private final JButton volver = boton("", "arrow-left", false);
     private final JScrollPane recetaScroll = scroll(receta);
     private boolean afeccionInvalida;
     private boolean recetaInvalida;
 
-    public AtencionPaciente(PacienteTriaje episodio) {
+    public AtencionPaciente(PacienteTriaje episodio, int puesto) {
         super(new BorderLayout());
         setBackground(LIENZO);
-        JPanel cabecera = cabecera("Atención del paciente", texto("Visita " + episodio.id(), 13, AYUDA));
-        volver.setToolTipText("Volver a la cola");
-        volver.getAccessibleContext().setAccessibleName("Volver a la cola");
+        JPanel cabecera = cabecera("Atención del paciente", texto("Puesto " + puesto + " · Visita " + episodio.id(), 13, AYUDA));
+        volver.setToolTipText("Volver a puestos");
+        volver.getAccessibleContext().setAccessibleName("Volver a puestos");
         cabecera.add(volver, BorderLayout.WEST);
         add(cabecera, BorderLayout.NORTH);
 
@@ -88,7 +88,7 @@ public final class AtencionPaciente extends JPanel {
         motivo.add(Box.createVerticalStrut(18));
         motivo.add(filaValor("Llegada", texto(FECHA.format(visita.llegada()), 12, PETROLEO)));
         motivo.add(Box.createVerticalStrut(9));
-        motivo.add(filaValor("Estado", insignia("En espera", AVISO, AVISO_FONDO, AVISO_BORDE)));
+        motivo.add(filaValor("Estado", insignia("En atención", INFO, INFO_FONDO, INFO_BORDE)));
         JPanel visitaPanel = seccion(motivo);
         visitaPanel.setBorder(margen(20, 21, 20, 21));
         resumen.add(visitaPanel);
@@ -160,7 +160,7 @@ public final class AtencionPaciente extends JPanel {
 
         JPanel pie = panel(new BorderLayout(8, 0), SUPERFICIE);
         pie.setBorder(BorderFactory.createCompoundBorder(linea(1, 0, 0, 0), margen(12, 23, 12, 23)));
-        JTextArea nota = textoLargo("Al guardar, la visita pasa a Atendido y sale de la cola.", 11, AYUDA);
+        JTextArea nota = textoLargo("Al guardar, la visita pasa a Atendido y se libera el puesto.", 11, AYUDA);
         nota.setRows(2);
         pie.add(nota);
         JPanel acciones = transparente(new FlowLayout(FlowLayout.RIGHT, 8, 0));

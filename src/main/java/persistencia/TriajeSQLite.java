@@ -141,13 +141,31 @@ public final class TriajeSQLite implements TriajeRepository {
     }
 
     @Override
-    public int atendidosEntre(LocalDateTime desde, LocalDateTime hasta) {
+    public Conteo conteo(LocalDateTime desde, LocalDateTime hasta) {
         return base.consultar(conexion -> {
-            try (var consulta = conexion.prepareStatement("SELECT COUNT(*) FROM atenciones WHERE fin >= ? AND fin < ?")) {
+            try (var consulta = conexion.prepareStatement("""
+                    SELECT (SELECT COUNT(*) FROM episodios WHERE estado = 'EN_ATENCION'),
+                           (SELECT COUNT(*) FROM atenciones WHERE fin >= ? AND fin < ?),
+                           (SELECT COUNT(*) FROM puestos)
+                    """)) {
                 consulta.setString(1, desde.format(FilasSQLite.FECHA));
                 consulta.setString(2, hasta.format(FilasSQLite.FECHA));
                 try (var fila = consulta.executeQuery()) {
-                    return fila.getInt(1);
+                    return new Conteo(fila.getInt(1), fila.getInt(2), fila.getInt(3));
+                }
+            }
+        });
+    }
+
+    @Override
+    public boolean enAtencion(String dni) {
+        return base.consultar(conexion -> {
+            try (var consulta = conexion.prepareStatement("""
+                    SELECT 1 FROM episodios WHERE dni = ? AND estado = 'EN_ATENCION'
+                    """)) {
+                consulta.setString(1, dni);
+                try (var fila = consulta.executeQuery()) {
+                    return fila.next();
                 }
             }
         });
@@ -163,7 +181,7 @@ public final class TriajeSQLite implements TriajeRepository {
             try (var alta = conexion.prepareStatement("""
                     INSERT INTO episodios(dni, motivo_codigo, nivel, prioridad, llegada, estado)
                     VALUES (?, ?, ?, ?, ?, 'EN_ESPERA')
-                    ON CONFLICT(dni) WHERE estado = 'EN_ESPERA' DO NOTHING
+                    ON CONFLICT(dni) WHERE estado IN ('EN_ESPERA', 'EN_ATENCION') DO NOTHING
                     """)) {
                 alta.setString(1, paciente.getDni());
                 alta.setInt(2, motivo.codigo());
@@ -171,7 +189,7 @@ public final class TriajeSQLite implements TriajeRepository {
                 alta.setInt(4, motivo.prioridad());
                 alta.setString(5, llegada.format(FilasSQLite.FECHA));
                 if (alta.executeUpdate() == 0) {
-                    throw new OperacionInvalidaException("El paciente ya está en la cola de espera.");
+                    throw new OperacionInvalidaException("El paciente ya tiene una visita en espera o en atención.");
                 }
             }
             return null;

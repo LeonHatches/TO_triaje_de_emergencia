@@ -7,7 +7,10 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 public final class EventosTriaje {
-    public enum Tipo { PACIENTE_REGISTRADO, EPISODIO_ENCOLADO, EPISODIO_REEVALUADO, INTERVALOS_ACTUALIZADOS, ATENCION_FINALIZADA }
+    public enum Tipo {
+        PACIENTE_REGISTRADO, EPISODIO_ENCOLADO, EPISODIO_REEVALUADO, INTERVALOS_ACTUALIZADOS,
+        PUESTOS_ACTUALIZADOS, ATENCION_ASIGNADA, ATENCION_FINALIZADA
+    }
     public record Evento(Tipo tipo, String dni) {}
 
     private static final Logger LOG = Logger.getLogger(EventosTriaje.class.getName());
