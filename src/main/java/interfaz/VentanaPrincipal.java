@@ -10,7 +10,7 @@ import javax.swing.*;
 import static interfaz.TemaVisual.*;
 
 public final class VentanaPrincipal extends JFrame {
-    private enum Seccion { MONITOREO, ADMISION, COLA, PUESTOS, PACIENTES, ATENCION }
+    private enum Seccion { MONITOREO, ADMISION, COLA, PUESTOS, PACIENTES, SIMULADOR, ATENCION }
 
     private final CardLayout tarjetas = new CardLayout();
     private final JPanel contenido = new JPanel(tarjetas);
@@ -21,7 +21,7 @@ public final class VentanaPrincipal extends JFrame {
     private AtencionPaciente atencion;
 
     public VentanaPrincipal(Monitoreo monitoreo, PanelIngresarPaciente ingreso, ListaPacientes cola, PuestosAtencion puestos,
-                           BuscarPacientes busqueda) {
+                           BuscarPacientes busqueda, Simulador simulador) {
         super("Sistema de Triaje Médico");
         setSize(1280, 760);
         setMinimumSize(new Dimension(960, 620));
@@ -34,6 +34,7 @@ public final class VentanaPrincipal extends JFrame {
         contenido.add(cola, Seccion.COLA.name());
         contenido.add(puestos, Seccion.PUESTOS.name());
         contenido.add(busqueda, Seccion.PACIENTES.name());
+        contenido.add(simulador, Seccion.SIMULADOR.name());
         add(contenido, BorderLayout.CENTER);
         cola.alIrAdmision(() -> mostrar(Seccion.ADMISION));
         ingreso.alVerCola(this::mostrarTablaPacientes);
@@ -64,6 +65,7 @@ public final class VentanaPrincipal extends JFrame {
         agregarOpcion(opciones, "Cola de espera", "list-ordered", Seccion.COLA);
         agregarOpcion(opciones, "Atenciones", "stethoscope", Seccion.PUESTOS);
         agregarOpcion(opciones, "Pacientes", "users-round", Seccion.PACIENTES);
+        agregarOpcion(opciones, "Simulador", "list-plus", Seccion.SIMULADOR);
         lateral.add(opciones, BorderLayout.NORTH);
 
         JButton salir = opcion("Salir");
