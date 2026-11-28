@@ -3,6 +3,7 @@ package app;
 import controlador.AtencionController;
 import controlador.MonitoreoController;
 import controlador.PacienteController;
+import controlador.SimuladorController;
 import controlador.TriajeController;
 import excepciones.PersistenciaException;
 import interfaz.BuscarPacientes;
@@ -12,6 +13,7 @@ import interfaz.Monitoreo;
 import interfaz.PanelIngresarPaciente;
 import interfaz.PantallaBienvenida;
 import interfaz.PuestosAtencion;
+import interfaz.Simulador;
 import interfaz.TemaVisual;
 import interfaz.VentanaPrincipal;
 import java.nio.file.InvalidPathException;
@@ -29,6 +31,7 @@ import servicio.EventosTriaje;
 import servicio.PrioridadTriaje;
 import servicio.ServicioAtencion;
 import servicio.ServicioPacientes;
+import servicio.ServicioSimulacion;
 import servicio.ServicioTriaje;
 
 public final class Aplicacion {
@@ -59,7 +62,9 @@ public final class Aplicacion {
                     var busqueda = new BuscarPacientes();
                     var monitoreo = new Monitoreo();
                     var puestos = new PuestosAtencion();
-                    var ventana = new VentanaPrincipal(monitoreo, ingreso, lista, puestos, busqueda);
+                    var simulador = new Simulador();
+                    var ventana = new VentanaPrincipal(monitoreo, ingreso, lista, puestos, busqueda, simulador);
+                    new SimuladorController(new ServicioSimulacion(motivos), simulador);
                     new MonitoreoController(servicioTriaje, eventos, monitoreo);
                     new PacienteController(servicioPacientes, servicioTriaje, eventos, ingreso, busqueda);
                     var controladorAtencion = new AtencionController(servicioAtencion, servicioTriaje, eventos, ventana, puestos);
