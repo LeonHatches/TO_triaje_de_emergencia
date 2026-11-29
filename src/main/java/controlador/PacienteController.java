@@ -1,5 +1,6 @@
 package controlador;
 
+import documentos.DocumentosClinicosPdf;
 import excepciones.OperacionInvalidaException;
 import interfaz.BuscarPacientes;
 import interfaz.Dialogos;
@@ -9,6 +10,7 @@ import java.util.EnumMap;
 import java.util.Map;
 import java.util.Optional;
 import objetos.Paciente;
+import objetos.Registro;
 import objetos.SituacionPaciente;
 import objetos.Validacion;
 import servicio.EventosTriaje;
@@ -39,6 +41,9 @@ public final class PacienteController {
         ingreso.alEnviar(this::ingresar);
         ingreso.alValidar(this::erroresIngreso);
         busqueda.alBuscar(this::buscarFicha);
+        busqueda.alEditar(this::editarDatosClinicos);
+        busqueda.alExportar(this::exportarExpediente);
+        busqueda.alConstancia(this::exportarConstancia);
         eventos.suscribir(evento -> {
             if (evento.tipo() != EventosTriaje.Tipo.PACIENTE_REGISTRADO) {
                 EjecutorSwing.enEdt(() -> {
@@ -153,11 +158,40 @@ public final class PacienteController {
                 busqueda.mostrarNoEncontrado();
             } else {
                 var resultado = consulta.get();
-                busqueda.mostrarFicha(resultado.ficha().paciente(), resultado.ficha().historial(), resultado.situacion());
+                busqueda.mostrarFicha(resultado.ficha(), resultado.situacion());
             }
         }, mensaje -> {
             if (solicitud == consultaFicha) busqueda.mostrarErrorConsulta(mensaje);
         });
+    }
+
+    private void editarDatosClinicos(ServicioPacientes.Ficha ficha) {
+        String dni = ficha.paciente().getDni();
+        busqueda.pedirDatosClinicos(ficha.datos()).ifPresent(datos -> EjecutorSwing.ejecutar(() -> {
+            pacientes.guardarDatosClinicos(dni, datos);
+            return null;
+        }, ignorado -> {
+            if (dni.equals(dniConsultado)) mostrarFicha(dni);
+            Dialogos.informar(busqueda, "Datos clínicos guardados.");
+        }, mensaje -> Dialogos.error(busqueda, "No se pudieron guardar los datos clínicos", mensaje)));
+    }
+
+    private void exportarExpediente(ServicioPacientes.Ficha ficha) {
+        busqueda.elegirDestinoPdf("expediente.pdf").ifPresent(destino ->
+                EjecutorSwing.ejecutar(() -> {
+                    DocumentosClinicosPdf.expediente(destino, pacientes.consultarFicha(ficha.paciente().getDni()));
+                    return null;
+                }, ignorado -> Dialogos.informar(busqueda, "Expediente PDF guardado."),
+                        mensaje -> Dialogos.error(busqueda, "No se pudo exportar el expediente", mensaje)));
+    }
+
+    private void exportarConstancia(Registro registro) {
+        busqueda.elegirDestinoPdf("constancia-visita-" + registro.episodio().id() + ".pdf").ifPresent(destino ->
+                EjecutorSwing.ejecutar(() -> {
+                    DocumentosClinicosPdf.constancia(destino, registro);
+                    return null;
+                }, ignorado -> Dialogos.informar(busqueda, "Constancia PDF guardada."),
+                        mensaje -> Dialogos.error(busqueda, "No se pudo exportar la constancia", mensaje)));
     }
 
     private static String errorDni(String mensaje, String dni) {

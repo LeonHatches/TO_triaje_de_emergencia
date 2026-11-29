@@ -36,7 +36,7 @@ class PuestosSQLiteTest {
         var eventos = new EventosTriaje();
         return new Sistema(new ServicioTriaje(pacientes, new TriajeSQLite(base),
                 new ColaAtencionTreap(PrioridadTriaje.POR_URGENCIA), eventos, RELOJ),
-                new ServicioAtencion(atenciones, eventos, RELOJ), new ServicioPacientes(pacientes, atenciones));
+                new ServicioAtencion(atenciones, eventos, RELOJ), new ServicioPacientes(pacientes, atenciones, new TriajeSQLite(base)));
     }
 
     private static void ingresar(Sistema app, String dni, int motivo) {

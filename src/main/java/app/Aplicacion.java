@@ -48,8 +48,9 @@ public final class Aplicacion {
             var atenciones = new AtencionesSQLite(base);
             var eventos = new EventosTriaje();
             var reloj = Clock.systemDefaultZone();
-            var servicioPacientes = new ServicioPacientes(pacientes, atenciones);
-            var servicioTriaje = new ServicioTriaje(pacientes, new TriajeSQLite(base),
+            var datosTriaje = new TriajeSQLite(base);
+            var servicioPacientes = new ServicioPacientes(pacientes, atenciones, datosTriaje);
+            var servicioTriaje = new ServicioTriaje(pacientes, datosTriaje,
                     new ColaAtencionTreap(PrioridadTriaje.POR_URGENCIA), eventos, reloj);
             var servicioAtencion = new ServicioAtencion(atenciones, eventos, reloj);
             var motivos = servicioTriaje.motivos();

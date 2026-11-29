@@ -75,6 +75,11 @@ public final class BaseSQLite {
 
     private Void prepararEsquema(Connection conexion) throws SQLException {
         try (var sql = conexion.createStatement()) {
+            int version;
+            try (var fila = sql.executeQuery("PRAGMA user_version")) {
+                version = fila.getInt(1);
+            }
+            if (version > 3) throw new SQLException("La base requiere una versión posterior del sistema.");
             sql.executeUpdate("""
                     CREATE TABLE IF NOT EXISTS triajes (
                         nivel INTEGER PRIMARY KEY CHECK (nivel BETWEEN 1 AND 5)
@@ -142,7 +147,18 @@ public final class BaseSQLite {
                         minutos INTEGER NOT NULL CHECK (minutos BETWEEN 0 AND 1440)
                     )
                     """);
-            MigracionPuestos.aplicar(sql);
+            MigracionPuestos.aplicar(sql, version);
+            if (version < 3) {
+                sql.executeUpdate("""
+                        CREATE TABLE datos_clinicos (
+                            dni TEXT PRIMARY KEY NOT NULL REFERENCES pacientes(dni),
+                            antecedentes TEXT NOT NULL,
+                            alergias TEXT NOT NULL,
+                            medicamentos TEXT NOT NULL
+                        )
+                        """);
+                sql.execute("PRAGMA user_version = 3");
+            }
         }
         try (var nivel = conexion.prepareStatement("INSERT INTO triajes VALUES (?) ON CONFLICT(nivel) DO NOTHING");
              var motivo = conexion.prepareStatement("""

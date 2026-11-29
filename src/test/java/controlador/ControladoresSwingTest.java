@@ -49,7 +49,7 @@ class ControladoresSwingTest {
         var eventos = new EventosTriaje();
         var triaje = new ServicioTriaje(pacientes, new TriajeSQLite(base), new ColaAtencionTreap(PrioridadTriaje.POR_URGENCIA),
                 eventos, reloj);
-        var servicioPacientes = new ServicioPacientes(pacientes, atenciones);
+        var servicioPacientes = new ServicioPacientes(pacientes, atenciones, new TriajeSQLite(base));
         var servicioAtencion = new ServicioAtencion(atenciones, eventos, reloj);
         var motivos = triaje.motivos();
         var enEdt = new AtomicBoolean(true);
