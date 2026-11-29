@@ -46,7 +46,7 @@ class FlujoSQLiteTest {
         var atenciones = new AtencionesSQLite(base);
         var eventos = new EventosTriaje();
         var reloj = Clock.fixed(momento, ZoneOffset.UTC);
-        return new Sistema(new ServicioPacientes(pacientes, atenciones),
+        return new Sistema(new ServicioPacientes(pacientes, atenciones, new TriajeSQLite(base)),
                 new ServicioTriaje(pacientes, new TriajeSQLite(base),
                         new ColaAtencionTreap(PrioridadTriaje.POR_URGENCIA), eventos, reloj),
                 new ServicioAtencion(atenciones, eventos, reloj), eventos);
