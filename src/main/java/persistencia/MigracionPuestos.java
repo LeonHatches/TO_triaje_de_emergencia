@@ -8,13 +8,8 @@ final class MigracionPuestos {
 
     private MigracionPuestos() {}
 
-    static void aplicar(Statement sql) throws SQLException {
-        int version;
-        try (var fila = sql.executeQuery("PRAGMA user_version")) {
-            version = fila.getInt(1);
-        }
-        if (version == VERSION) return;
-        if (version > VERSION) throw new SQLException("La base requiere una versión posterior del sistema.");
+    static void aplicar(Statement sql, int version) throws SQLException {
+        if (version >= VERSION) return;
 
         sql.executeUpdate("""
                 CREATE TABLE puestos (
