@@ -1,13 +1,22 @@
 package interfaz;
 
 import java.awt.*;
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 import java.util.function.Consumer;
 import javax.swing.*;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableModel;
+import objetos.DatosClinicos;
 import objetos.Paciente;
 import objetos.SituacionPaciente;
 import objetos.Registro;
+import objetos.Reevaluacion;
+import servicio.ServicioPacientes.Ficha;
 import static interfaz.TemaVisual.*;
 
 public final class BuscarPacientes extends JPanel {
@@ -19,6 +28,9 @@ public final class BuscarPacientes extends JPanel {
     private List<Registro> registros = List.of();
     private JTable tabla;
     private long seleccionado = -1;
+    private Consumer<Ficha> alEditar = ficha -> {};
+    private Consumer<Ficha> alExportar = ficha -> {};
+    private Consumer<Registro> alConstancia = registro -> {};
 
     public BuscarPacientes() {
         super(new BorderLayout());
@@ -41,6 +53,10 @@ public final class BuscarPacientes extends JPanel {
             if (buscar.isEnabled()) consultar.accept(dni.getText());
         });
     }
+
+    public void alEditar(Consumer<Ficha> accion) { alEditar = accion; }
+    public void alExportar(Consumer<Ficha> accion) { alExportar = accion; }
+    public void alConstancia(Consumer<Registro> accion) { alConstancia = accion; }
 
     public void mostrarBuscando() {
         mostrarCargando(true);
@@ -81,29 +97,118 @@ public final class BuscarPacientes extends JPanel {
         icono(buscar, cargando ? "loader-circle" : "search", true);
     }
 
-    public void mostrarFicha(Paciente paciente, List<Registro> historial, SituacionPaciente situacion) {
+    public void mostrarFicha(Ficha expediente, SituacionPaciente situacion) {
         mostrarCargando(false);
-        registros = List.copyOf(historial);
+        registros = expediente.historial();
         JPanel ficha = panel(new BorderLayout(), SUPERFICIE);
-        ficha.add(identidad(paciente, situacion), BorderLayout.NORTH);
+        ficha.add(identidad(expediente.paciente(), situacion), BorderLayout.NORTH);
 
         JPanel cuerpo = panel(new BorderLayout(), SUPERFICIE);
         JPanel encabezado = panel(new BorderLayout(), SUPERFICIE);
         encabezado.setBorder(BorderFactory.createCompoundBorder(linea(0, 0, 1, 0), margen(12, 26, 11, 26)));
         JPanel título = transparente(new FlowLayout(FlowLayout.LEFT, 7, 0));
         título.add(destacado("Historial de atenciones", 14, PETROLEO));
-        título.add(insignia(Integer.toString(historial.size()), SECUNDARIO, LECTURA, BORDE));
+        título.add(insignia(Integer.toString(registros.size()), SECUNDARIO, LECTURA, BORDE));
         encabezado.add(título);
-        if (!historial.isEmpty()) {
-            encabezado.add(texto("Más reciente primero", 12, AYUDA), BorderLayout.EAST);
-        }
+        var acciones = transparente(new FlowLayout(FlowLayout.RIGHT, 7, 0));
+        var editar = boton("Datos clínicos", null, false);
+        editar.addActionListener(e -> alEditar.accept(expediente));
+        acciones.add(editar);
+        var cambios = boton("Reevaluaciones", null, false);
+        cambios.addActionListener(e -> mostrarReevaluaciones(expediente.reevaluaciones()));
+        acciones.add(cambios);
+        var pdf = boton("Expediente PDF", "save", false);
+        pdf.addActionListener(e -> alExportar.accept(expediente));
+        acciones.add(pdf);
+        encabezado.add(acciones, BorderLayout.EAST);
         cuerpo.add(encabezado, BorderLayout.NORTH);
-        cuerpo.add(historial.isEmpty()
+        cuerpo.add(registros.isEmpty()
                 ? vacio("inbox", "El paciente todavía no tiene un historial",
                         "Las atenciones guardadas aparecerán aquí.", null)
                 : historial());
         ficha.add(cuerpo);
         mostrar(ficha);
+    }
+
+    public Optional<DatosClinicos> pedirDatosClinicos(DatosClinicos actuales) {
+        var antecedentes = editable(actuales.antecedentes());
+        var alergias = editable(actuales.alergias());
+        var medicamentos = editable(actuales.medicamentos());
+        var formulario = transparente(new GridLayout(0, 1, 0, 9));
+        formulario.add(campoClinico("Antecedentes médicos", antecedentes));
+        formulario.add(campoClinico("Alergias", alergias));
+        formulario.add(campoClinico("Medicamentos habituales", medicamentos));
+        int decision = JOptionPane.showOptionDialog(this, formulario, "Datos clínicos", JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE, null, new String[]{"Guardar", "Cancelar"}, "Guardar");
+        return decision == 0 ? Optional.of(new DatosClinicos(antecedentes.getText(), alergias.getText(),
+                medicamentos.getText())) : Optional.empty();
+    }
+
+    private static JTextArea editable(String valor) {
+        var campo = new JTextArea(valor, 3, 38);
+        campo.setLineWrap(true);
+        campo.setWrapStyleWord(true);
+        return campo;
+    }
+
+    private JPanel campoClinico(String etiqueta, JTextArea campo) {
+        var bloque = transparente(new BorderLayout(0, 4));
+        var nombre = texto(etiqueta, 13, TEXTO);
+        nombre.setLabelFor(campo);
+        bloque.add(nombre, BorderLayout.NORTH);
+        bloque.add(new JScrollPane(campo));
+        return bloque;
+    }
+
+    private void mostrarReevaluaciones(List<Reevaluacion> cambios) {
+        if (cambios.isEmpty()) {
+            Dialogos.informar(this, "El paciente aún no tiene reevaluaciones registradas.");
+            return;
+        }
+        var episodios = cambios.stream().map(Reevaluacion::episodioId).distinct().sorted().toList();
+        var selector = new JComboBox<String>();
+        selector.addItem("Todos los episodios");
+        for (long id : episodios) selector.addItem("Visita " + id);
+        var detalle = editable("");
+        detalle.setEditable(false);
+        detalle.setRows(13);
+        selector.addActionListener(e -> actualizarReevaluaciones(detalle, cambios,
+                selector.getSelectedIndex() == 0 ? null : episodios.get(selector.getSelectedIndex() - 1)));
+        actualizarReevaluaciones(detalle, cambios, null);
+        var panel = transparente(new BorderLayout(0, 8));
+        panel.add(selector, BorderLayout.NORTH);
+        panel.add(new JScrollPane(detalle));
+        JOptionPane.showMessageDialog(this, panel, "Reevaluaciones del paciente", JOptionPane.PLAIN_MESSAGE);
+    }
+
+    private void actualizarReevaluaciones(JTextArea detalle, List<Reevaluacion> cambios, Long episodio) {
+        var texto = new StringBuilder();
+        for (var cambio : cambios) {
+            if (episodio != null && cambio.episodioId() != episodio) continue;
+            texto.append("Visita ").append(cambio.episodioId()).append(" · ").append(FECHA.format(cambio.fecha()))
+                    .append("\nT").append(cambio.nivelAnterior()).append(" / P").append(cambio.prioridadAnterior())
+                    .append(" → T").append(cambio.nivelNuevo()).append(" / P").append(cambio.prioridadNueva())
+                    .append("\n").append(cambio.motivo()).append("\n\n");
+        }
+        detalle.setText(texto.toString().stripTrailing());
+        detalle.setCaretPosition(0);
+    }
+
+    public Optional<Path> elegirDestinoPdf(String nombre) {
+        var selector = new JFileChooser();
+        selector.setDialogTitle("Guardar documento PDF");
+        selector.setFileFilter(new FileNameExtensionFilter("Documento PDF", "pdf"));
+        selector.setSelectedFile(new File(nombre));
+        if (selector.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return Optional.empty();
+        Path destino = selector.getSelectedFile().toPath();
+        if (!destino.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".pdf")) {
+            destino = destino.resolveSibling(destino.getFileName() + ".pdf");
+        }
+        if (Files.exists(destino) && JOptionPane.showConfirmDialog(this, "¿Reemplazar el archivo seleccionado?",
+                "Guardar documento PDF", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
+            return Optional.empty();
+        }
+        return Optional.of(destino);
     }
 
     private JPanel identidad(Paciente paciente, SituacionPaciente situacion) {
@@ -234,7 +339,14 @@ public final class BuscarPacientes extends JPanel {
         datos.setLayout(new BoxLayout(datos, BoxLayout.Y_AXIS));
 
         datos.setBorder(margen(17, 19, 20, 19));
-        datos.add(dato("ATENCIÓN", FECHA.format(registro.fin()), 1));
+        datos.add(dato("VISITA " + registro.episodio().id(), FECHA.format(registro.fin()), 1));
+        datos.add(dato("Llegada", FECHA.format(registro.episodio().llegada()), 1));
+        datos.add(dato("Inicio de atención", FECHA.format(registro.inicio()), 1));
+        var constancia = boton("Constancia PDF", "save", false);
+        constancia.setAlignmentX(LEFT_ALIGNMENT);
+        constancia.addActionListener(e -> alConstancia.accept(registro));
+        datos.add(Box.createVerticalStrut(8));
+        datos.add(constancia);
         datos.add(Box.createVerticalStrut(14));
         JSeparator separador = new JSeparator();
         separador.setForeground(BORDE);
