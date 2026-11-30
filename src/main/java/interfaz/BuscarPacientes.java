@@ -1,6 +1,8 @@
 package interfaz;
 
 import java.awt.*;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -315,7 +317,14 @@ public final class BuscarPacientes extends JPanel {
         división.setDividerSize(1);
         división.setResizeWeight(.65);
         división.setContinuousLayout(true);
-        SwingUtilities.invokeLater(() -> división.setDividerLocation(.63));
+        división.addComponentListener(new ComponentAdapter() {
+            @Override public void componentResized(ComponentEvent evento) {
+                if (división.getWidth() > 0) {
+                    división.setDividerLocation(.60);
+                    división.removeComponentListener(this);
+                }
+            }
+        });
         tabla.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting() && tabla.getSelectedRow() >= 0) {
                 Registro registro = registros.get(tabla.getSelectedRow());
