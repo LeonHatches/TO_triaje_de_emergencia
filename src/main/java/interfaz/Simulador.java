@@ -22,10 +22,10 @@ public final class Simulador extends JPanel {
     private final JSpinner horizonte = entero(120, 1, 10080);
     private final JSpinner semilla = new JSpinner(new SpinnerNumberModel(2026L, null, null, 1L));
     private final JButton simular = boton("Simular y comparar", "arrow-right", true);
-    private final DefaultTableModel datos = new DefaultTableModel(new String[]{"MÉTRICA", "ESCENARIO A", "ESCENARIO B"}, 0) {
+    private final DefaultTableModel datos = new DefaultTableModel(new String[]{"MÉTRICA", "A", "B"}, 0) {
         @Override public boolean isCellEditable(int fila, int columna) { return false; }
     };
-    private final JPanel resultados = columna(null);
+    private final JPanel resultados = transparente(new BorderLayout(0, 9));
     private final GraficoCola grafico = new GraficoCola();
 
     public Simulador() {
@@ -58,12 +58,20 @@ public final class Simulador extends JPanel {
         var panelTabla = panel(new BorderLayout(), SUPERFICIE);
         panelTabla.add(tabla.getTableHeader(), BorderLayout.NORTH);
         panelTabla.add(tabla);
-        resultados.add(panelTabla);
-        resultados.add(Box.createVerticalStrut(12));
-        resultados.add(texto("Las esperas se calculan para quienes iniciaron atención dentro del horizonte.", 12, SECUNDARIO));
-        resultados.add(Box.createVerticalStrut(14));
-        resultados.add(destacado("Evolución de la cola · A (verde) y B (azul)", 14, PETROLEO));
-        resultados.add(grafico);
+        var graficoPanel = panel(new BorderLayout(0, 8), SUPERFICIE);
+        graficoPanel.setBorder(margen(11, 11, 10, 11));
+        var tituloGrafico = columna(null);
+        tituloGrafico.add(destacado("Evolución de la cola", 14, PETROLEO));
+        tituloGrafico.add(texto("A (verde) · B (azul)", 12, SECUNDARIO));
+        graficoPanel.add(tituloGrafico, BorderLayout.NORTH);
+        graficoPanel.add(grafico);
+
+        var comparación = transparente(new GridLayout(1, 2, 13, 0));
+        comparación.add(panelTabla);
+        comparación.add(graficoPanel);
+        resultados.add(comparación);
+        resultados.add(texto("Las esperas se calculan para quienes iniciaron atención dentro del horizonte.", 12, SECUNDARIO),
+                BorderLayout.SOUTH);
         resultados.setVisible(false);
     }
 
@@ -72,7 +80,8 @@ public final class Simulador extends JPanel {
         campos.setBorder(margen(14, 15, 14, 15));
         campos.add(campo("Demanda", demanda));
         campos.add(campo("Pacientes ficticios", pacientes));
-        campos.add(campo("Minutos entre llegadas o grupos de 5", intervalo));
+        intervalo.setToolTipText("En llegada masiva, el intervalo separa grupos de hasta cinco pacientes.");
+        campos.add(campo("Intervalo de llegada (min)", intervalo));
         campos.add(campo("Puestos A", puestosA));
         campos.add(campo("Puestos B", puestosB));
         campos.add(campo("Horizonte (min)", horizonte));
@@ -125,10 +134,10 @@ public final class Simulador extends JPanel {
         fila("Atendidos al cierre", a.atendidos(), b.atendidos());
         fila("En atención al cierre", a.enAtencion(), b.enAtencion());
         fila("En espera al cierre", a.pendientes(), b.pendientes());
-        fila("Espera promedio", minutos(a.esperaMedia()), minutos(b.esperaMedia()));
-        fila("Espera máxima", minutos(a.esperaMaxima()), minutos(b.esperaMaxima()));
+        fila("Espera promedio (min)", minutos(a.esperaMedia()), minutos(b.esperaMedia()));
+        fila("Espera máxima (min)", minutos(a.esperaMaxima()), minutos(b.esperaMaxima()));
         for (int i = 0; i < 5; i++) {
-            fila("Espera promedio T" + (i + 1), mediaNivel(a.esperaPorNivel().get(i)), mediaNivel(b.esperaPorNivel().get(i)));
+            fila("Espera media T" + (i + 1) + " (min)", mediaNivel(a.esperaPorNivel().get(i)), mediaNivel(b.esperaPorNivel().get(i)));
         }
         grafico.mostrar(a, b);
         resultados.setVisible(true);
@@ -141,7 +150,7 @@ public final class Simulador extends JPanel {
         return nivel.iniciadas() == 0 ? "—" : minutos(nivel.minutos());
     }
 
-    private String minutos(double cantidad) { return String.format(Locale.getDefault(), "%.1f min", cantidad); }
+    private String minutos(double cantidad) { return String.format(Locale.getDefault(), "%.1f", cantidad); }
 
     private static final class GraficoCola extends JPanel {
         private Resultado a, b;
