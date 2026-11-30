@@ -15,6 +15,7 @@ public final class Monitoreo extends JPanel {
     private final JLabel[] valores = new JLabel[4];
     private final JLabel puestos = texto("Puestos disponibles: —", 13, SECUNDARIO);
     private final JProgressBar[] niveles = new JProgressBar[5];
+    private final JLabel[] cantidadNivel = new JLabel[5];
 
     public Monitoreo() {
         super(new BorderLayout());
@@ -46,11 +47,16 @@ public final class Monitoreo extends JPanel {
             fila.add(IndicadorTriaje.nivel(i + 1, true), BorderLayout.WEST);
             JProgressBar barra = new JProgressBar();
             barra.setForeground(IndicadorTriaje.color(i + 1));
-            barra.setStringPainted(true);
-            barra.setString("0");
+            barra.setBackground(BORDE);
+            barra.setPreferredSize(new Dimension(0, 14));
             barra.getAccessibleContext().setAccessibleName("Pacientes en espera T" + (i + 1));
             niveles[i] = barra;
             fila.add(barra);
+            var cantidad = destacado("0", 12, TEXTO);
+            cantidad.setPreferredSize(new Dimension(37, 0));
+            cantidad.setHorizontalAlignment(SwingConstants.RIGHT);
+            cantidadNivel[i] = cantidad;
+            fila.add(cantidad, BorderLayout.EAST);
             barras.add(fila);
         }
         distribucion.add(barras);
@@ -77,7 +83,7 @@ public final class Monitoreo extends JPanel {
             int cantidad = resumen.distribucion().get(i);
             niveles[i].setMaximum(Math.max(1, resumen.enEspera()));
             niveles[i].setValue(cantidad);
-            niveles[i].setString(Integer.toString(cantidad));
+            cantidadNivel[i].setText(Integer.toString(cantidad));
         }
     }
 
