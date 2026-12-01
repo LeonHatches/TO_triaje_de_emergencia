@@ -4,9 +4,13 @@ import estructuras.linkedlist.LinkedList;
 import excepciones.OperacionInvalidaException;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.function.Function;
+import objetos.PacienteTriaje;
 import objetos.PuestoAtencion;
 import objetos.Registro;
 import repositorio.AtencionRepository;
@@ -89,15 +93,17 @@ public final class AtencionesSQLite implements AtencionRepository {
     }
 
     @Override
-    public PuestoAtencion asignar(int puesto, long idEsperado, LocalDateTime inicio) {
+    public PuestoAtencion asignar(int puesto, long idEsperado, Clock reloj,
+                                 Function<LocalDateTime, Comparator<PacienteTriaje>> ordenPorInstante) {
         return base.transaccion(conexion -> {
-            // El orden coincide con PrioridadTriaje y se comprueba dentro de la escritura.
+            LocalDateTime inicio = LocalDateTime.now(reloj);
+            var primero = TriajeSQLite.pendientes(conexion).stream().min(ordenPorInstante.apply(inicio));
+            if (primero.isEmpty() || primero.get().id() != idEsperado) {
+                throw new OperacionInvalidaException("La cola cambió. Revisa quién figura primero.");
+            }
             try (var asignar = conexion.prepareStatement("""
                     UPDATE episodios SET estado = 'EN_ATENCION', puesto = ?, inicio_atencion = ?
-                    WHERE estado = 'EN_ESPERA' AND id = ? AND llegada <= ? AND id = (
-                        SELECT id FROM episodios WHERE estado = 'EN_ESPERA'
-                        ORDER BY nivel, prioridad, llegada, id LIMIT 1
-                    )
+                    WHERE estado = 'EN_ESPERA' AND id = ? AND llegada <= ?
                     AND EXISTS (SELECT 1 FROM puestos WHERE numero = ?)
                     AND NOT EXISTS (SELECT 1 FROM episodios WHERE puesto = ?)
                     """)) {
