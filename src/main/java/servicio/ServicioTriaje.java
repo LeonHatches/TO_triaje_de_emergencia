@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.function.Function;
 import objetos.Motivo;
 import objetos.Paciente;
 import objetos.PacienteTriaje;
@@ -21,15 +22,15 @@ public final class ServicioTriaje {
 
     private final PacienteRepository pacientes;
     private final TriajeRepository repositorio;
-    private final ColaAtencion cola;
+    private final Function<LocalDateTime, ColaAtencion> colaPorInstante;
     private final EventosTriaje eventos;
     private final Clock reloj;
 
-    public ServicioTriaje(PacienteRepository pacientes, TriajeRepository repositorio, ColaAtencion cola,
-                          EventosTriaje eventos, Clock reloj) {
+    public ServicioTriaje(PacienteRepository pacientes, TriajeRepository repositorio,
+                          Function<LocalDateTime, ColaAtencion> colaPorInstante, EventosTriaje eventos, Clock reloj) {
         this.pacientes = pacientes;
         this.repositorio = repositorio;
-        this.cola = cola;
+        this.colaPorInstante = colaPorInstante;
         this.eventos = eventos;
         this.reloj = reloj;
     }
@@ -102,7 +103,11 @@ public final class ServicioTriaje {
     }
 
     public List<PacienteTriaje> pendientes() {
-        return cola.ordenar(repositorio.pendientes());
+        return pendientes(ahora());
+    }
+
+    public List<PacienteTriaje> pendientes(LocalDateTime referencia) {
+        return colaPorInstante.apply(referencia).ordenar(repositorio.pendientes());
     }
 
     /** Posición de la visita pendiente en la misma cola que se muestra en pantalla. */
