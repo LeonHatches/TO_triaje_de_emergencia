@@ -162,6 +162,10 @@ public final class VentanaPrincipal extends JFrame {
 
     public void mostrarTablaPacientes() {
         mostrar(Seccion.COLA);
+        refrescarCola();
+    }
+
+    public void refrescarCola() {
         actualizarCola.run();
     }
 
