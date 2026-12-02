@@ -35,7 +35,7 @@ class ExpedienteTest {
         var eventos = new EventosTriaje();
         var reloj = Clock.fixed(Instant.parse("2026-11-27T14:30:00Z"), ZoneOffset.UTC);
         return new Sistema(new ServicioPacientes(pacientes, atencion, triaje),
-                new ServicioTriaje(pacientes, triaje, new ColaAtencionTreap(PrioridadTriaje.POR_URGENCIA), eventos, reloj),
+                new ServicioTriaje(pacientes, triaje, referencia -> new ColaAtencionTreap(PrioridadTriaje.porUrgencia(referencia)), eventos, reloj),
                 new ServicioAtencion(atencion, eventos, reloj));
     }
 
