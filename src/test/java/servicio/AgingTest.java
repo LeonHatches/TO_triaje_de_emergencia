@@ -124,4 +124,21 @@ class AgingTest {
         assertEquals(2, historial.getFirst().episodio().prioridad());
         assertEquals(idReciente, new AtencionesSQLite(baseReabierta).puestos().getLast().episodio().id());
     }
+
+    @Test
+    void avanzaTrasTresLlegadasSucesivasDeMayorPrioridadInterna() {
+        var app = sistema();
+        app.atencion().configurarPuestos(1);
+        app.registrar(1, 303, 0);
+        var atendidos = new ArrayList<String>();
+        for (int i = 1; i <= 4; i++) {
+            app.registrar(i + 1, 301, i * 10);
+            var siguiente = app.triaje().pendientes().getFirst();
+            var asignacion = app.atencion().asignar(1, siguiente.id());
+            atendidos.add(asignacion.episodio().paciente().getDni());
+            app.atencion().finalizar(asignacion, "Caso ficticio", "Indicaciones de prueba");
+        }
+        assertEquals(List.of("00000002", "00000003", "00000004", "00000001"), atendidos);
+        assertEquals(List.of("00000005"), app.orden());
+    }
 }
