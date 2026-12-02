@@ -63,7 +63,7 @@ class SimuladorTest {
     void simulaSinAgregarPacientesNiCambiarLaColaReal(@TempDir Path temporal) {
         var base = new BaseSQLite(temporal.resolve("laboratorio.sqlite"));
         var triaje = new ServicioTriaje(new PacientesSQLite(base), new TriajeSQLite(base),
-                new ColaAtencionTreap(PrioridadTriaje.POR_URGENCIA), new EventosTriaje(),
+                referencia -> new ColaAtencionTreap(PrioridadTriaje.porUrgencia(referencia)), new EventosTriaje(),
                 Clock.fixed(Instant.parse("2026-11-27T10:00:00Z"), ZoneOffset.UTC));
         triaje.registrar("Prueba", "Ficticia", "30", "Domicilio", "88888888", 302);
         var antes = triaje.pendientes();
