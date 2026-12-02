@@ -1,32 +1,36 @@
-# Sistema de Triaje Clínico
+# Triaje de Emergencias
 
-Simulación académica de escritorio escrita en Java y Swing. Permite registrar pacientes, buscarlos por DNI, gestionar la cola por prioridad y consultar el historial de atenciones.
+Proyecto del curso de Tecnología de Objetos. La aplicación registra pacientes, organiza la cola de emergencias y permite atender desde varios puestos. También se puede consultar el historial, exportar el expediente en PDF y comparar escenarios de demanda con el simulador.
 
-## Requisitos
+## Ejecutar la aplicación
 
-- JDK 22 o superior.
-- Maven 3.9 o superior.
-
-## Compilación y ejecución
+Descarga el [JAR ejecutable](https://github.com/LeonHatches/TO_triaje_de_emergencias/raw/refs/heads/main/sistema-triaje-1.0.0-app.jar). Necesitas **Java 22 o posterior**. En Windows puedes abrirlo con doble clic si los `.jar` están asociados a Java. Para abrirlo desde la terminal, ejecuta este comando en la carpeta de descarga.
 
 ```sh
-mvn clean verify
+java -jar sistema-triaje-1.0.0-app.jar
 ```
 
-En Windows, después de compilar, abre [Ejecutar-Triaje.cmd](Ejecutar-Triaje.cmd) con doble clic. El lanzador selecciona Java 22 o posterior mediante `JAVA_HOME`, la instalación registrada en Windows o `PATH` y abre el JAR con las dependencias incluidas.
+## Compilar desde el código
 
-Desde la terminal, ejecuta el JAR con un Java compatible.
+Usa **JDK 22 o posterior** y **Maven 3.9 o posterior**. Desde la raíz del repositorio, ejecuta estos comandos.
 
 ```sh
+mvn verify
 java -jar target/sistema-triaje-1.0.0-app.jar
 ```
 
-La base SQLite se crea en `~/.sistema-triaje/triaje.sqlite`. En el primer arranque, el catálogo viene precargado y la lista de pacientes está vacía. Usa datos ficticios para las demostraciones.
+## Cola y datos de prueba
 
-El siguiente comando usa un archivo independiente durante una práctica.
+La cola compara primero el nivel de triaje. Dentro de un mismo nivel, cada 20 minutos completos de espera mejoran en un punto la prioridad efectiva, hasta P1. La clasificación registrada se conserva. Los 20 minutos son un parámetro de la demostración académica.
+
+La aplicación guarda los datos en SQLite, en `~/.sistema-triaje/triaje.sqlite`. Para hacer una demostración con datos ficticios, puedes usar una base aparte.
 
 ```sh
-java "-Dtriaje.db=triaje-demo.sqlite" -jar target/sistema-triaje-1.0.0-app.jar
+java "-Dtriaje.db=triaje-demo.sqlite" -jar sistema-triaje-1.0.0-app.jar
 ```
 
-En el IDE, abre el proyecto como Maven y ejecuta `app.Aplicacion`. Consulta el [informe de refactorización](INFORME_REFACTORIZACION.md) para conocer la arquitectura y las pruebas.
+## Material para la exposición
+
+- [Guía de estudio del equipo](GUIA_ESTUDIO_EQUIPO.md)
+- [Informe de la Parte 2](INFORME_PARTE_2.md)
+- [Informe de Aging](INFORME_AGING.md)
