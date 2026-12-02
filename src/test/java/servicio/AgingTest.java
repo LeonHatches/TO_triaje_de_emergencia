@@ -141,4 +141,19 @@ class AgingTest {
         assertEquals(List.of("00000002", "00000003", "00000004", "00000001"), atendidos);
         assertEquals(List.of("00000005"), app.orden());
     }
+
+    @Test
+    void elSimuladorAplicaElLimiteDeCuarentaMinutosConElRelojVirtual() {
+        var motor = new ServicioSimulacion(List.of(
+                new Motivo(301, "Prioridad uno", 3, 1), new Motivo(303, "Prioridad tres", 3, 3)));
+        var configuracion = new ServicioSimulacion.Configuracion(
+                9, 1, 2, 10, 10, 10, 40, 5, ServicioSimulacion.Escenario.MASIVA);
+        var resultados = motor.comparar(configuracion);
+        assertEquals(resultados, motor.comparar(configuracion));
+        assertEquals(4, resultados.a().atendidos());
+        assertEquals(1, resultados.a().enAtencion());
+        assertEquals(4, resultados.a().pendientes());
+        assertEquals(40, resultados.a().esperaMaxima());
+        assertEquals(20, resultados.a().esperaMedia(), 0.0001);
+    }
 }
