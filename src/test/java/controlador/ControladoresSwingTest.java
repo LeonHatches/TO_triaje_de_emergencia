@@ -47,7 +47,7 @@ class ControladoresSwingTest {
         var atenciones = new AtencionesSQLite(base);
         var reloj = Clock.fixed(Instant.parse("2026-11-26T18:30:00Z"), ZoneOffset.UTC);
         var eventos = new EventosTriaje();
-        var triaje = new ServicioTriaje(pacientes, new TriajeSQLite(base), new ColaAtencionTreap(PrioridadTriaje.POR_URGENCIA),
+        var triaje = new ServicioTriaje(pacientes, new TriajeSQLite(base), referencia -> new ColaAtencionTreap(PrioridadTriaje.porUrgencia(referencia)),
                 eventos, reloj);
         var servicioPacientes = new ServicioPacientes(pacientes, atenciones, new TriajeSQLite(base));
         var servicioAtencion = new ServicioAtencion(atenciones, eventos, reloj);
