@@ -48,7 +48,7 @@ class FlujoSQLiteTest {
         var reloj = Clock.fixed(momento, ZoneOffset.UTC);
         return new Sistema(new ServicioPacientes(pacientes, atenciones, new TriajeSQLite(base)),
                 new ServicioTriaje(pacientes, new TriajeSQLite(base),
-                        new ColaAtencionTreap(PrioridadTriaje.POR_URGENCIA), eventos, reloj),
+                        referencia -> new ColaAtencionTreap(PrioridadTriaje.porUrgencia(referencia)), eventos, reloj),
                 new ServicioAtencion(atenciones, eventos, reloj), eventos);
     }
 
@@ -109,10 +109,10 @@ class FlujoSQLiteTest {
         registrar(madrugada, "00000014", 101);
 
         var pendientes = madrugada.triaje().pendientes();
-        assertEquals(List.of("00000012", "00000013", "00000014", "00000011", "00000020"),
+        assertEquals(List.of("00000011", "00000012", "00000013", "00000014", "00000020"),
                 pendientes.stream().map(episodio -> episodio.paciente().getDni()).toList());
-        assertTrue(pendientes.get(0).id() < pendientes.get(1).id());
-        assertEquals(pendientes.get(0).llegada(), pendientes.get(1).llegada());
+        assertTrue(pendientes.get(1).id() < pendientes.get(2).id());
+        assertEquals(pendientes.get(1).llegada(), pendientes.get(2).llegada());
         var colaSoloPorNivel = new ColaAtencionTreap(Comparator.comparingInt(PacienteTriaje::triaje));
         assertEquals(pendientes.size(), colaSoloPorNivel.ordenar(pendientes).size());
         assertEquals(pendientes.getFirst(), madrugada.triaje().seleccionarSiguiente(pendientes.getFirst().id()));
