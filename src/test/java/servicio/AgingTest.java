@@ -89,4 +89,39 @@ class AgingTest {
         assertEquals(List.of(5, 3, 1, 1, 1, 2),
                 app.triaje().pendientes().stream().map(PacienteTriaje::prioridad).toList());
     }
+
+    @Test
+    void sqliteRevalidaElCambioAlLimiteYAsignaDosVisitasSinModificarPrioridades() {
+        var app = sistema();
+        app.registrar(1, 302, 0);
+        app.registrar(2, 301, 1);
+        app.reloj().fijar(20, -1);
+        var antes = app.triaje().pendientes();
+        long idReciente = antes.getFirst().id();
+        long idAntiguo = antes.getLast().id();
+        assertEquals("00000002", antes.getFirst().paciente().getDni());
+        assertThrows(OperacionInvalidaException.class, () -> app.atencion().asignar(1, idAntiguo));
+
+        app.reloj().fijar(20, 0);
+        assertEquals(idAntiguo, app.triaje().pendientes().getFirst().id());
+        assertThrows(OperacionInvalidaException.class, () -> app.atencion().asignar(1, idReciente));
+        assertTrue(app.atencion().puestos().stream().noneMatch(puesto -> puesto.ocupado()));
+
+        var primera = app.atencion().asignar(1, idAntiguo);
+        app.reloj().fijar(20, 1);
+        var segunda = app.atencion().asignar(2, idReciente);
+        assertEquals(2, primera.episodio().prioridad());
+        assertEquals(3, primera.episodio().triaje());
+        assertEquals(1, segunda.episodio().prioridad());
+        assertTrue(app.triaje().pendientes().isEmpty());
+        assertTrue(app.triaje().reevaluaciones("00000001").isEmpty());
+
+        app.atencion().finalizar(primera, "Caso ficticio", "Indicaciones de prueba");
+        assertFalse(app.atencion().puestos().getFirst().ocupado());
+        assertTrue(app.atencion().puestos().getLast().ocupado());
+        var baseReabierta = new BaseSQLite(temporal.resolve("aging.sqlite"));
+        var historial = new AtencionesSQLite(baseReabierta).historial("00000001");
+        assertEquals(2, historial.getFirst().episodio().prioridad());
+        assertEquals(idReciente, new AtencionesSQLite(baseReabierta).puestos().getLast().episodio().id());
+    }
 }
