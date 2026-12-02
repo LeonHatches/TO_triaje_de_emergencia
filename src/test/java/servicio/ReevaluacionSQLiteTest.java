@@ -28,7 +28,7 @@ class ReevaluacionSQLiteTest {
     private ServicioTriaje abrir(Instant instante, EventosTriaje eventos) {
         var base = new BaseSQLite(archivo());
         return new ServicioTriaje(new PacientesSQLite(base), new TriajeSQLite(base),
-                new ColaAtencionTreap(PrioridadTriaje.POR_URGENCIA), eventos, Clock.fixed(instante, ZoneOffset.UTC));
+                referencia -> new ColaAtencionTreap(PrioridadTriaje.porUrgencia(referencia)), eventos, Clock.fixed(instante, ZoneOffset.UTC));
     }
 
     @Test
