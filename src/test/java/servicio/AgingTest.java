@@ -74,4 +74,19 @@ class AgingTest {
         assertEquals(1, PrioridadTriaje.prioridadEfectiva(episodio, llegada.plusMinutes(40).plusNanos(1)));
         assertEquals(1, PrioridadTriaje.prioridadEfectiva(episodio, llegada.plusDays(365)));
     }
+
+    @Test
+    void conservaPrecedenciaDelNivelYDesempatesPorLlegadaEId() {
+        var app = sistema();
+        app.registrar(1, 303, 0);
+        app.registrar(2, 301, 5);
+        app.registrar(3, 301, 5);
+        app.registrar(4, 302, 25);
+        app.registrar(5, 205, 39);
+        app.registrar(6, 301, 40);
+
+        assertEquals(List.of("00000005", "00000001", "00000002", "00000003", "00000006", "00000004"), app.orden());
+        assertEquals(List.of(5, 3, 1, 1, 1, 2),
+                app.triaje().pendientes().stream().map(PacienteTriaje::prioridad).toList());
+    }
 }
