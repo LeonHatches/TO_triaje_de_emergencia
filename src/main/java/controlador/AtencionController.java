@@ -90,7 +90,10 @@ public final class AtencionController {
 
     private void asignar(int puesto, long id) {
         vista.mostrarOcupado(true);
-        EjecutorSwing.ejecutar(() -> atenciones.asignar(puesto, id), this::mostrar, this::mostrarError);
+        EjecutorSwing.ejecutar(() -> atenciones.asignar(puesto, id), this::mostrar, mensaje -> {
+            ventana.refrescarCola();
+            mostrarError(mensaje);
+        });
     }
 
     private void configurar() {

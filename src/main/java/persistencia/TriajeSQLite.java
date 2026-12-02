@@ -36,17 +36,19 @@ public final class TriajeSQLite implements TriajeRepository {
 
     @Override
     public List<PacienteTriaje> pendientes() {
-        return base.consultar(conexion -> {
-            var episodios = new ArrayList<PacienteTriaje>();
-            try (var consulta = conexion.prepareStatement("SELECT " + FilasSQLite.COLUMNAS_EPISODIO
-                    + FilasSQLite.TABLAS_EPISODIO + "WHERE e.estado = 'EN_ESPERA'");
-                 var filas = consulta.executeQuery()) {
-                while (filas.next()) {
-                    episodios.add(FilasSQLite.episodio(filas));
-                }
+        return base.consultar(TriajeSQLite::pendientes);
+    }
+
+    static List<PacienteTriaje> pendientes(Connection conexion) throws SQLException {
+        var episodios = new ArrayList<PacienteTriaje>();
+        try (var consulta = conexion.prepareStatement("SELECT " + FilasSQLite.COLUMNAS_EPISODIO
+                + FilasSQLite.TABLAS_EPISODIO + "WHERE e.estado = 'EN_ESPERA'");
+             var filas = consulta.executeQuery()) {
+            while (filas.next()) {
+                episodios.add(FilasSQLite.episodio(filas));
             }
-            return List.copyOf(episodios);
-        });
+        }
+        return List.copyOf(episodios);
     }
 
     @Override

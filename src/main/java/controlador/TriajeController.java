@@ -4,6 +4,7 @@ import excepciones.OperacionInvalidaException;
 import interfaz.Dialogos;
 import interfaz.ListaPacientes;
 import java.awt.event.HierarchyEvent;
+import java.time.LocalDateTime;
 import java.util.List;
 import javax.swing.Timer;
 import java.util.function.Consumer;
@@ -13,7 +14,7 @@ import servicio.EventosTriaje;
 import servicio.ServicioTriaje;
 
 public final class TriajeController {
-    private record Cola(List<PacienteTriaje> episodios, List<Integer> intervalos) {}
+    private record Cola(List<PacienteTriaje> episodios, List<Integer> intervalos, LocalDateTime referencia) {}
     private record Apertura(PacienteTriaje episodio, List<PacienteTriaje> colaActual) {}
 
     private final ServicioTriaje triaje;
@@ -21,7 +22,6 @@ public final class TriajeController {
     private final Consumer<PacienteTriaje> abrirAtencion;
     private final IntConsumer actualizarTotal;
     private List<PacienteTriaje> mostrados = List.of();
-    private List<Integer> intervalos = List.of(0, 0, 0, 0, 0);
     private long consultaCola;
     private long primeroPorConfirmar = -1;
 
@@ -38,11 +38,10 @@ public final class TriajeController {
         this.actualizarTotal = actualizarTotal;
         vista.alAtender(id -> atender(id, primeroPorConfirmar == id));
         vista.alReevaluar(this::reevaluar);
-        var temporizador = new Timer(30_000, e -> actualizarEspera());
+        var temporizador = new Timer(30_000, e -> actualizar());
         vista.addHierarchyListener(e -> {
             if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) == 0) return;
             if (vista.isShowing()) {
-                actualizarEspera();
                 temporizador.start();
             } else {
                 temporizador.stop();
@@ -57,19 +56,17 @@ public final class TriajeController {
 
     public void actualizar() {
         long solicitud = ++consultaCola;
-        EjecutorSwing.ejecutar(() -> new Cola(triaje.pendientes(), triaje.intervalos()), cola -> {
+        EjecutorSwing.ejecutar(() -> {
+            LocalDateTime referencia = triaje.ahora();
+            return new Cola(triaje.pendientes(referencia), triaje.intervalos(), referencia);
+        }, cola -> {
             if (solicitud == consultaCola) {
-                intervalos = cola.intervalos();
-                actualizarEspera();
+                vista.mostrarEspera(cola.referencia(), cola.intervalos());
                 mostrarCola(cola.episodios());
             }
         }, mensaje -> {
             if (solicitud == consultaCola) Dialogos.advertir(vista, mensaje);
         });
-    }
-
-    private void actualizarEspera() {
-        vista.mostrarEspera(triaje.ahora(), intervalos);
     }
 
     private void reevaluar(PacienteTriaje episodio) {

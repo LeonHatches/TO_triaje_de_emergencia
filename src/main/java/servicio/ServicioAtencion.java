@@ -35,7 +35,7 @@ public final class ServicioAtencion {
     }
 
     public PuestoAtencion asignar(int puesto, long idEsperado) {
-        var asignacion = atenciones.asignar(puesto, idEsperado, LocalDateTime.now(reloj));
+        var asignacion = atenciones.asignar(puesto, idEsperado, reloj, PrioridadTriaje::porUrgencia);
         eventos.publicar(EventosTriaje.Tipo.ATENCION_ASIGNADA, asignacion.episodio().paciente().getDni());
         return asignacion;
     }

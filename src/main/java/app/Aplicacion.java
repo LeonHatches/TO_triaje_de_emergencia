@@ -51,7 +51,7 @@ public final class Aplicacion {
             var datosTriaje = new TriajeSQLite(base);
             var servicioPacientes = new ServicioPacientes(pacientes, atenciones, datosTriaje);
             var servicioTriaje = new ServicioTriaje(pacientes, datosTriaje,
-                    new ColaAtencionTreap(PrioridadTriaje.POR_URGENCIA), eventos, reloj);
+                    referencia -> new ColaAtencionTreap(PrioridadTriaje.porUrgencia(referencia)), eventos, reloj);
             var servicioAtencion = new ServicioAtencion(atenciones, eventos, reloj);
             var motivos = servicioTriaje.motivos();
 

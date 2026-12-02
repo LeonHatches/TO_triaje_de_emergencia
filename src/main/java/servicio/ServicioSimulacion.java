@@ -5,6 +5,7 @@ import excepciones.OperacionInvalidaException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.PriorityQueue;
@@ -94,14 +95,13 @@ public final class ServicioSimulacion {
     }
 
     private Resultado simular(List<Llegada> llegadas, int horizonte, int puestos) {
-        var cola = new Treap<>(Comparator.comparing(Llegada::episodio, PrioridadTriaje.POR_URGENCIA));
+        var pendientes = new LinkedHashMap<Long, Llegada>();
         var finales = new PriorityQueue<Integer>();
         var puntos = new ArrayList<Punto>();
         int[] iniciadas = new int[5];
         long[] minutos = new long[5];
         int recibidas = 0;
         int atendidas = 0;
-        int pendientes = 0;
         int maxima = 0;
 
         while (recibidas < llegadas.size() || !finales.isEmpty()) {
@@ -114,29 +114,35 @@ public final class ServicioSimulacion {
                 atendidas++;
             }
             while (recibidas < llegadas.size() && llegadas.get(recibidas).minuto() == minuto) {
-                cola.insertar(llegadas.get(recibidas++));
-                pendientes++;
+                Llegada llegada = llegadas.get(recibidas++);
+                pendientes.put(llegada.episodio().id(), llegada);
             }
-            while (finales.size() < puestos && pendientes > 0) {
-                Llegada proximo = cola.obtenerProximo();
-                cola.eliminar(proximo);
-                pendientes--;
-                finales.add(minuto + proximo.duracion());
-                int espera = minuto - proximo.minuto();
-                int nivel = proximo.episodio().triaje() - 1;
-                iniciadas[nivel]++;
-                minutos[nivel] += espera;
-                maxima = Math.max(maxima, espera);
+            if (finales.size() < puestos && !pendientes.isEmpty()) {
+                var referencia = INICIO_VIRTUAL.plusMinutes(minuto);
+                var criterio = PrioridadTriaje.porUrgencia(referencia);
+                var cola = new Treap<>(Comparator.comparing(Llegada::episodio, criterio));
+                pendientes.values().forEach(cola::insertar);
+                while (finales.size() < puestos && !pendientes.isEmpty()) {
+                    Llegada proximo = cola.obtenerProximo();
+                    cola.eliminar(proximo);
+                    pendientes.remove(proximo.episodio().id());
+                    finales.add(minuto + proximo.duracion());
+                    int espera = minuto - proximo.minuto();
+                    int nivel = proximo.episodio().triaje() - 1;
+                    iniciadas[nivel]++;
+                    minutos[nivel] += espera;
+                    maxima = Math.max(maxima, espera);
+                }
             }
-            puntos.add(new Punto(minuto, pendientes));
+            puntos.add(new Punto(minuto, pendientes.size()));
         }
 
-        if (puntos.getLast().minuto() < horizonte) puntos.add(new Punto(horizonte, pendientes));
+        if (puntos.getLast().minuto() < horizonte) puntos.add(new Punto(horizonte, pendientes.size()));
         int totalIniciadas = atendidas + finales.size();
         var porNivel = IntStream.range(0, 5)
                 .mapToObj(i -> new MediaNivel(iniciadas[i], iniciadas[i] == 0 ? 0 : (double) minutos[i] / iniciadas[i]))
                 .toList();
-        return new Resultado(puestos, llegadas.size(), atendidas, finales.size(), pendientes,
+        return new Resultado(puestos, llegadas.size(), atendidas, finales.size(), pendientes.size(),
                 totalIniciadas == 0 ? 0 : (double) java.util.Arrays.stream(minutos).sum() / totalIniciadas,
                 maxima, porNivel, puntos);
     }

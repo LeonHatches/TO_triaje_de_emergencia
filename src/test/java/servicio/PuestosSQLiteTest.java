@@ -35,7 +35,7 @@ class PuestosSQLiteTest {
         var atenciones = new AtencionesSQLite(base);
         var eventos = new EventosTriaje();
         return new Sistema(new ServicioTriaje(pacientes, new TriajeSQLite(base),
-                new ColaAtencionTreap(PrioridadTriaje.POR_URGENCIA), eventos, RELOJ),
+                referencia -> new ColaAtencionTreap(PrioridadTriaje.porUrgencia(referencia)), eventos, RELOJ),
                 new ServicioAtencion(atenciones, eventos, RELOJ), new ServicioPacientes(pacientes, atenciones, new TriajeSQLite(base)));
     }
 
