@@ -33,6 +33,29 @@ class ReevaluacionSQLiteTest {
     }
 
     @Test
+    void reevaluarPorCatalogoConservaElMotivoDeIngresoYLaJustificacion() {
+        var triaje = abrir(LLEGADA, new EventosTriaje());
+        var documento = dni("00000003");
+        triaje.registrar("Caso", "Ficticio", "01/02/2000", "Domicilio", documento, 301);
+        var original = triaje.pendientes().getFirst();
+        var criterio = triaje.motivos().stream().filter(m -> m.codigo() == 203).findFirst().orElseThrow();
+        assertThrows(OperacionInvalidaException.class, () -> triaje.reevaluar(original.id(), 999, "Prueba"));
+        assertThrows(OperacionInvalidaException.class, () -> triaje.reevaluar(original.id(), 203, " "));
+        assertTrue(triaje.reevaluaciones(documento).isEmpty());
+
+        var cambio = abrir(LLEGADA.plusSeconds(300), new EventosTriaje());
+        cambio.reevaluar(original.id(), criterio.codigo(), "Cambio ficticio observado");
+        var reabierto = abrir(LLEGADA.plusSeconds(600), new EventosTriaje());
+        var visita = reabierto.pendientes().getFirst();
+        assertEquals(original.motivo(), visita.motivo());
+        assertEquals(original.llegada(), visita.llegada());
+        assertEquals(criterio.triaje(), visita.triaje());
+        assertEquals(criterio.prioridad(), visita.prioridad());
+        assertEquals(criterio.descripcion() + " · Cambio ficticio observado",
+                reabierto.reevaluaciones(documento).getFirst().motivo());
+    }
+
+    @Test
     void reordenaYConservaLlegadaMotivoEHistorialTrasReabrir() {
         var eventos = new EventosTriaje();
         var ingreso = abrir(LLEGADA, eventos);
