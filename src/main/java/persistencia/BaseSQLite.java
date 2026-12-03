@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.Statement;
 import objetos.BancoMotivos;
 import org.sqlite.SQLiteConfig;
 
@@ -21,7 +22,7 @@ public final class BaseSQLite {
             throw new PersistenciaException("No se pudo preparar la carpeta de datos.", ex);
         }
         url = "jdbc:sqlite:" + ruta.toUri().toASCIIString();
-        inicializar();
+        inicializar(ruta);
     }
 
     private Connection conectar() throws SQLException {
@@ -63,23 +64,53 @@ public final class BaseSQLite {
         }
     }
 
-    private void inicializar() {
+    private void inicializar(Path ruta) {
+        boolean existente = Files.exists(ruta);
         consultar(conexion -> {
             // Solo esta conexión de migración reconstruye la tabla referenciada por atenciones.
             try (var sql = conexion.createStatement()) {
-                sql.execute("PRAGMA foreign_keys = OFF");
+                int version = version(sql);
+                if (version > 4) throw new SQLException("La base requiere una versión posterior del sistema.");
+                if (version < 4) {
+                    if (existente) respaldar(conexion, ruta);
+                    sql.execute("PRAGMA foreign_keys = OFF");
+                }
             }
             return transaccion(conexion, this::prepararEsquema);
         });
     }
 
+    private static int version(Statement sql) throws SQLException {
+        try (var fila = sql.executeQuery("PRAGMA user_version")) {
+            return fila.getInt(1);
+        }
+    }
+
+    private static void respaldar(Connection conexion, Path ruta) throws SQLException {
+        Path copia = null;
+        try {
+            // SQLite incluye los datos confirmados aunque todavía estén en el WAL.
+            copia = Files.createTempFile(ruta.getParent(), ruta.getFileName() + ".antes-v4-", ".bak");
+            try (var guardar = conexion.prepareStatement("VACUUM INTO ?")) {
+                guardar.setString(1, copia.toString());
+                guardar.execute();
+            }
+        } catch (IOException | SQLException ex) {
+            if (copia != null) {
+                try {
+                    Files.deleteIfExists(copia);
+                } catch (IOException limpieza) {
+                    ex.addSuppressed(limpieza);
+                }
+            }
+            throw new SQLException("No se pudo respaldar la base antes de migrar.", ex);
+        }
+    }
+
     private Void prepararEsquema(Connection conexion) throws SQLException {
         try (var sql = conexion.createStatement()) {
-            int version;
-            try (var fila = sql.executeQuery("PRAGMA user_version")) {
-                version = fila.getInt(1);
-            }
-            if (version > 3) throw new SQLException("La base requiere una versión posterior del sistema.");
+            int version = version(sql);
+            if (version > 4) throw new SQLException("La base requiere una versión posterior del sistema.");
             sql.executeUpdate("""
                     CREATE TABLE IF NOT EXISTS triajes (
                         nivel INTEGER PRIMARY KEY CHECK (nivel BETWEEN 1 AND 5)
@@ -157,8 +188,8 @@ public final class BaseSQLite {
                             medicamentos TEXT NOT NULL
                         )
                         """);
-                sql.execute("PRAGMA user_version = 3");
             }
+            if (version < 4) MigracionPuestos.migrarIdentidad(sql);
         }
         try (var nivel = conexion.prepareStatement("INSERT INTO triajes VALUES (?) ON CONFLICT(nivel) DO NOTHING");
              var motivo = conexion.prepareStatement("""
