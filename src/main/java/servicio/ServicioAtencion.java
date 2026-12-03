@@ -36,7 +36,7 @@ public final class ServicioAtencion {
 
     public PuestoAtencion asignar(int puesto, long idEsperado) {
         var asignacion = atenciones.asignar(puesto, idEsperado, reloj, PrioridadTriaje::porUrgencia);
-        eventos.publicar(EventosTriaje.Tipo.ATENCION_ASIGNADA, asignacion.episodio().paciente().getDni());
+        eventos.publicar(EventosTriaje.Tipo.ATENCION_ASIGNADA, asignacion.episodio().paciente().getDocumento());
         return asignacion;
     }
 
@@ -51,6 +51,6 @@ public final class ServicioAtencion {
         }
         atenciones.finalizar(asignacion.numero(), new Registro(asignacion.episodio(), asignacion.inicio(),
                 LocalDateTime.now(reloj), enfermedad, receta));
-        eventos.publicar(EventosTriaje.Tipo.ATENCION_FINALIZADA, asignacion.episodio().paciente().getDni());
+        eventos.publicar(EventosTriaje.Tipo.ATENCION_FINALIZADA, asignacion.episodio().paciente().getDocumento());
     }
 }
