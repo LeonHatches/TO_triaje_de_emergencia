@@ -7,30 +7,34 @@ import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import javax.swing.*;
 import objetos.Motivo;
 import objetos.Paciente;
+import objetos.Paciente.Documento;
+import objetos.Paciente.TipoDocumento;
+import objetos.Validacion;
 import objetos.SituacionPaciente;
 import static interfaz.TemaVisual.*;
 
 public final class PanelIngresarPaciente extends JPanel {
     public enum Campo {
-        NOMBRES("Nombres"), APELLIDOS("Apellidos"), EDAD("Edad"), DOMICILIO("Domicilio"), MOTIVO("Motivo de atención");
+        NOMBRES("Nombres"), APELLIDOS("Apellidos"), NACIMIENTO("Fecha de nacimiento"), DOMICILIO("Domicilio"), MOTIVO("Motivo de atención");
 
         private final String etiqueta;
         Campo(String etiqueta) { this.etiqueta = etiqueta; }
     }
 
-    public record Formulario(String nombre, String apellidos, String edad, String domicilio, String dni, Integer motivo) {}
+    public record Formulario(String nombre, String apellidos, String nacimiento, String domicilio, TipoDocumento tipo, String numero, Integer motivo) {}
     private enum Estado { INICIAL, NUEVO, REGISTRADO }
     private record Entrada(JComponent control, JLabel error) {}
 
     private final CampoDni dni = new CampoDni();
     private final JTextField nombres = new JTextField();
     private final JTextField apellidos = new JTextField();
-    private final JTextField edad = new JTextField(10);
+    private final JTextField nacimiento = new JTextField(13);
     private final JTextField domicilio = new JTextField();
     private final JComboBox<Motivo> motivos;
     private final Map<Campo, Entrada> entradas = new EnumMap<>(Campo.class);
@@ -68,7 +72,7 @@ public final class PanelIngresarPaciente extends JPanel {
         motivos.setPreferredSize(new Dimension(355, 40));
         motivos.setMinimumSize(new Dimension(170, 35));
         motivos.getAccessibleContext().setAccessibleName("Motivo de atención");
-        edad.putClientProperty("JTextField.trailingComponent", sufijoEdad());
+        nacimiento.putClientProperty("JTextField.placeholderText", "dd/mm/aaaa");
 
         JPanel formulario = superficie(new BorderLayout());
         JPanel filas = columna(null);
@@ -109,18 +113,23 @@ public final class PanelIngresarPaciente extends JPanel {
             if (motivos.getSelectedItem() != null) revisados.add(Campo.MOTIVO);
             actualizar();
         });
-        escuchar(dni, () -> {
-            if (avisoDni != null) {
-                avisoDni = null;
-                actualizar();
-            }
-        });
+        dni.selectorTipo().addActionListener(e -> limpiarAvisoDocumento());
+        escuchar(dni, this::limpiarAvisoDocumento);
         limpiarFormulario();
+    }
+
+    private void limpiarAvisoDocumento() {
+        if (avisoDni != null) {
+            avisoDni = null;
+            dni.putClientProperty("JComponent.outline", null);
+            actualizar();
+        }
     }
 
     private JPanel identificacion() {
         JPanel controles = transparente(new FlowLayout(FlowLayout.LEFT, 9, 1));
-        dni.setPreferredSize(new Dimension(245, 40));
+        dni.setPreferredSize(new Dimension(203, 40));
+        controles.add(dni.selectorTipo());
         controles.add(dni);
         controles.add(buscar);
         controles.add(estadoIdentidad);
@@ -147,8 +156,8 @@ public final class PanelIngresarPaciente extends JPanel {
         c.gridwidth = 2;
         c.insets = new Insets(0, 0, 0, 0);
         JPanel segunda = transparente(new BorderLayout(12, 0));
-        JPanel panelEdad = campo(Campo.EDAD, edad, true);
-        segunda.add(panelEdad, BorderLayout.WEST);
+        JPanel panelNacimiento = campo(Campo.NACIMIENTO, nacimiento, true);
+        segunda.add(panelNacimiento, BorderLayout.WEST);
         segunda.add(campo(Campo.DOMICILIO, domicilio, true));
         controles.add(segunda, c);
         return seccion(tituloDatos, controles, true);
@@ -194,12 +203,6 @@ public final class PanelIngresarPaciente extends JPanel {
         return campo;
     }
 
-    private static JLabel sufijoEdad() {
-        JLabel sufijo = texto("años", 12, AYUDA);
-        sufijo.setBorder(margen(0, 0, 0, 8));
-        return sufijo;
-    }
-
     private JPanel pie() {
         JPanel pie = panel(new BorderLayout(8, 0), LIENZO);
         pie.setBorder(margen(12, 23, 12, 23));
@@ -212,10 +215,10 @@ public final class PanelIngresarPaciente extends JPanel {
         return pie;
     }
 
-    public void alBuscar(Consumer<String> accion) {
-        buscar.addActionListener(e -> accion.accept(dni.getText()));
+    public void alBuscar(BiConsumer<TipoDocumento, String> accion) {
+        buscar.addActionListener(e -> accion.accept(dni.tipo(), dni.getText()));
         dni.addActionListener(e -> {
-            if (estado == Estado.INICIAL && !ocupado) accion.accept(dni.getText());
+            if (estado == Estado.INICIAL && !ocupado) accion.accept(dni.tipo(), dni.getText());
         });
     }
 
@@ -229,14 +232,14 @@ public final class PanelIngresarPaciente extends JPanel {
         mostrarOcupado(true);
     }
 
-    public void mostrarNuevo(String documento) {
-        cambiarIdentidad(Estado.NUEVO, documento, "", "", "", "", new SituacionPaciente(0, false));
+    public void mostrarNuevo(Documento documento) {
+        cambiarIdentidad(Estado.NUEVO, documento.numero(), "", "", "", "", new SituacionPaciente(0, false));
         nombres.requestFocusInWindow();
     }
 
     public void mostrarPaciente(Paciente paciente, SituacionPaciente situacion) {
-        cambiarIdentidad(Estado.REGISTRADO, paciente.getDni(), paciente.getNombre(), paciente.getApellidos(),
-                Integer.toString(paciente.getEdad()), paciente.getDomicilio(), situacion);
+        cambiarIdentidad(Estado.REGISTRADO, paciente.getDocumento().numero(), paciente.getNombre(), paciente.getApellidos(),
+                Validacion.mostrarNacimiento(paciente.getFechaNacimiento()), paciente.getDomicilio(), situacion);
         if (!situacion.activa()) motivos.requestFocusInWindow();
     }
 
@@ -248,7 +251,7 @@ public final class PanelIngresarPaciente extends JPanel {
     }
 
     private void cambiarIdentidad(Estado siguiente, String documento, String nombre, String apellido,
-                                   String años, String dirección, SituacionPaciente situacion) {
+                                   String fecha, String dirección, SituacionPaciente situacion) {
         reconfigurando = true;
         estado = siguiente;
         this.situacion = situacion;
@@ -257,7 +260,7 @@ public final class PanelIngresarPaciente extends JPanel {
         dni.setText(documento);
         nombres.setText(nombre);
         apellidos.setText(apellido);
-        edad.setText(años);
+        nacimiento.setText(fecha);
         domicilio.setText(dirección);
         motivos.setSelectedIndex(-1);
         reconfigurando = false;
@@ -268,7 +271,10 @@ public final class PanelIngresarPaciente extends JPanel {
 
     private void limpiarFormulario(boolean borrarDni) {
         cambiarIdentidad(Estado.INICIAL, borrarDni ? "" : dni.getText(), "", "", "", "", new SituacionPaciente(0, false));
-        if (borrarDni) dni.requestFocusInWindow();
+        if (borrarDni) {
+            dni.selectorTipo().setSelectedItem(TipoDocumento.DNI);
+            dni.requestFocusInWindow();
+        }
     }
 
     public void mostrarOcupado(boolean ocupado) {
@@ -284,8 +290,8 @@ public final class PanelIngresarPaciente extends JPanel {
 
     private Formulario formulario() {
         Motivo motivo = (Motivo) motivos.getSelectedItem();
-        return new Formulario(nombres.getText(), apellidos.getText(), edad.getText(), domicilio.getText(),
-                dni.getText(), motivo == null ? null : motivo.codigo());
+        return new Formulario(nombres.getText(), apellidos.getText(), nacimiento.getText(), domicilio.getText(),
+                dni.tipo(), dni.getText(), motivo == null ? null : motivo.codigo());
     }
 
     private void enviar() {
@@ -301,6 +307,9 @@ public final class PanelIngresarPaciente extends JPanel {
         boolean inicial = estado == Estado.INICIAL;
         boolean nuevo = estado == Estado.NUEVO;
         dni.bloquear(!inicial);
+        dni.selectorTipo().setEnabled(inicial && !ocupado);
+        nacimiento.putClientProperty("JTextField.placeholderText", estado == Estado.REGISTRADO
+                ? "Fecha pendiente" : "dd/mm/aaaa");
         dni.setEnabled(!ocupado);
         buscar.setVisible(inicial);
         buscar.setEnabled(!ocupado);
@@ -315,7 +324,7 @@ public final class PanelIngresarPaciente extends JPanel {
         tituloDatos.setForeground(inicial ? AYUDA : PETROLEO);
         tituloMotivo.setForeground(inicial ? AYUDA : PETROLEO);
 
-        for (JTextField campo : List.of(nombres, apellidos, edad, domicilio)) {
+        for (JTextField campo : List.of(nombres, apellidos, nacimiento, domicilio)) {
             campo.setEditable(nuevo && !ocupado);
             campo.setEnabled(!inicial);
             campo.setBackground(nuevo ? SUPERFICIE : LECTURA);
@@ -327,6 +336,7 @@ public final class PanelIngresarPaciente extends JPanel {
         cancelar.setVisible(!inicial);
         cancelar.setEnabled(!ocupado);
         ayudaPie.setText(inicial ? "" : nuevo ? "Todos los campos son obligatorios."
+                : nacimiento.getText().isBlank() ? "Completa la fecha de nacimiento en Pacientes."
                 : "Los datos personales se muestran en modo lectura.");
         ayudaPie.setVisible(!inicial);
         enviar.setText(ocupado && !inicial ? "Guardando…" : inicial || nuevo ? "Registrar paciente" : "Agregar a la cola");
