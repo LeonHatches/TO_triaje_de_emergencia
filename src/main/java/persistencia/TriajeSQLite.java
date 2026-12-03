@@ -7,6 +7,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import objetos.Motivo;
+import objetos.Paciente.Documento;
 import objetos.Paciente;
 import objetos.PacienteTriaje;
 import objetos.Reevaluacion;
@@ -52,7 +53,7 @@ public final class TriajeSQLite implements TriajeRepository {
     }
 
     @Override
-    public String reevaluar(long id, int nivel, int prioridad, String razon, LocalDateTime fecha) {
+    public Documento reevaluar(long id, int nivel, int prioridad, String razon, LocalDateTime fecha) {
         return base.transaccion(conexion -> {
             try (var registrar = conexion.prepareStatement("""
                     INSERT INTO reevaluaciones(episodio_id, nivel_anterior, prioridad_anterior,
@@ -62,7 +63,9 @@ public final class TriajeSQLite implements TriajeRepository {
                       AND (e.nivel <> ? OR e.prioridad <> ?) AND
                     """ + FilasSQLite.EVALUADO + " <= ?");
                  var actualizar = conexion.prepareStatement("""
-                    UPDATE episodios SET nivel = ?, prioridad = ? WHERE id = ? RETURNING dni
+                    UPDATE episodios SET nivel = ?, prioridad = ? WHERE id = ?
+                    RETURNING (SELECT tipo_documento FROM pacientes WHERE id = episodios.paciente_id) AS tipo_documento,
+                              (SELECT numero_documento FROM pacientes WHERE id = episodios.paciente_id) AS numero_documento
                     """)) {
                 String instante = fecha.format(FilasSQLite.FECHA);
                 registrar.setInt(1, nivel);
@@ -82,21 +85,22 @@ public final class TriajeSQLite implements TriajeRepository {
                 actualizar.setLong(3, id);
                 try (var fila = actualizar.executeQuery()) {
                     if (!fila.next()) throw new SQLException("No se pudo actualizar el episodio reevaluado.");
-                    return fila.getString(1);
+                    return FilasSQLite.documento(fila);
                 }
             }
         });
     }
 
     @Override
-    public List<Reevaluacion> reevaluaciones(String dni) {
+    public List<Reevaluacion> reevaluaciones(Documento documento) {
         return base.consultar(conexion -> {
             var historial = new ArrayList<Reevaluacion>();
             try (var consulta = conexion.prepareStatement("""
                     SELECT r.* FROM reevaluaciones r JOIN episodios e ON e.id = r.episodio_id
-                    WHERE e.dni = ? ORDER BY r.fecha DESC, r.id DESC
+                    JOIN pacientes p ON p.id = e.paciente_id
+                    WHERE p.tipo_documento = ? AND p.numero_documento = ? ORDER BY r.fecha DESC, r.id DESC
                     """)) {
-                consulta.setString(1, dni);
+                FilasSQLite.fijarDocumento(consulta, 1, documento);
                 try (var filas = consulta.executeQuery()) {
                     while (filas.next()) {
                         historial.add(new Reevaluacion(filas.getLong("episodio_id"), filas.getInt("nivel_anterior"),
@@ -160,12 +164,13 @@ public final class TriajeSQLite implements TriajeRepository {
     }
 
     @Override
-    public boolean enAtencion(String dni) {
+    public boolean enAtencion(Documento documento) {
         return base.consultar(conexion -> {
             try (var consulta = conexion.prepareStatement("""
-                    SELECT 1 FROM episodios WHERE dni = ? AND estado = 'EN_ATENCION'
+                    SELECT 1 FROM episodios e JOIN pacientes p ON p.id = e.paciente_id
+                    WHERE p.tipo_documento = ? AND p.numero_documento = ? AND e.estado = 'EN_ATENCION'
                     """)) {
-                consulta.setString(1, dni);
+                FilasSQLite.fijarDocumento(consulta, 1, documento);
                 try (var fila = consulta.executeQuery()) {
                     return fila.next();
                 }
@@ -181,15 +186,16 @@ public final class TriajeSQLite implements TriajeRepository {
             }
 
             try (var alta = conexion.prepareStatement("""
-                    INSERT INTO episodios(dni, motivo_codigo, nivel, prioridad, llegada, estado)
-                    VALUES (?, ?, ?, ?, ?, 'EN_ESPERA')
-                    ON CONFLICT(dni) WHERE estado IN ('EN_ESPERA', 'EN_ATENCION') DO NOTHING
+                    INSERT INTO episodios(paciente_id, motivo_codigo, nivel, prioridad, llegada, estado)
+                    VALUES ((SELECT id FROM pacientes WHERE tipo_documento = ? AND numero_documento = ?),
+                            ?, ?, ?, ?, 'EN_ESPERA')
+                    ON CONFLICT(paciente_id) WHERE estado IN ('EN_ESPERA', 'EN_ATENCION') DO NOTHING
                     """)) {
-                alta.setString(1, paciente.getDni());
-                alta.setInt(2, motivo.codigo());
-                alta.setInt(3, motivo.triaje());
-                alta.setInt(4, motivo.prioridad());
-                alta.setString(5, llegada.format(FilasSQLite.FECHA));
+                FilasSQLite.fijarDocumento(alta, 1, paciente.getDocumento());
+                alta.setInt(3, motivo.codigo());
+                alta.setInt(4, motivo.triaje());
+                alta.setInt(5, motivo.prioridad());
+                alta.setString(6, llegada.format(FilasSQLite.FECHA));
                 if (alta.executeUpdate() == 0) {
                     throw new OperacionInvalidaException("El paciente ya tiene una visita en espera o en atención.");
                 }
@@ -200,16 +206,16 @@ public final class TriajeSQLite implements TriajeRepository {
 
     private void registrarPaciente(Connection conexion, Paciente paciente) throws SQLException {
         try (var alta = conexion.prepareStatement("""
-                INSERT INTO pacientes(dni, nombre, apellidos, edad, domicilio) VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT(dni) DO NOTHING
+                INSERT INTO pacientes(tipo_documento, numero_documento, nombre, apellidos, fecha_nacimiento, domicilio)
+                VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(tipo_documento, numero_documento) DO NOTHING
                 """)) {
-            alta.setString(1, paciente.getDni());
-            alta.setString(2, paciente.getNombre());
-            alta.setString(3, paciente.getApellidos());
-            alta.setInt(4, paciente.getEdad());
-            alta.setString(5, paciente.getDomicilio());
+            FilasSQLite.fijarDocumento(alta, 1, paciente.getDocumento());
+            alta.setString(3, paciente.getNombre());
+            alta.setString(4, paciente.getApellidos());
+            alta.setString(5, paciente.getFechaNacimiento().toString());
+            alta.setString(6, paciente.getDomicilio());
             if (alta.executeUpdate() == 0) {
-                throw new OperacionInvalidaException("El paciente ya está registrado. Vuelve a buscar su DNI.");
+                throw new OperacionInvalidaException("El paciente ya está registrado. Vuelve a buscar su documento.");
             }
         }
     }
