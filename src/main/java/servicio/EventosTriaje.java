@@ -1,5 +1,6 @@
 package servicio;
 
+import objetos.Paciente.Documento;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
@@ -8,10 +9,10 @@ import java.util.logging.Logger;
 
 public final class EventosTriaje {
     public enum Tipo {
-        PACIENTE_REGISTRADO, EPISODIO_ENCOLADO, EPISODIO_REEVALUADO, INTERVALOS_ACTUALIZADOS,
+        PACIENTE_REGISTRADO, PACIENTE_ACTUALIZADO, EPISODIO_ENCOLADO, EPISODIO_REEVALUADO, INTERVALOS_ACTUALIZADOS,
         PUESTOS_ACTUALIZADOS, ATENCION_ASIGNADA, ATENCION_FINALIZADA
     }
-    public record Evento(Tipo tipo, String dni) {}
+    public record Evento(Tipo tipo, Documento documento) {}
 
     private static final Logger LOG = Logger.getLogger(EventosTriaje.class.getName());
     private final CopyOnWriteArrayList<Consumer<? super Evento>> observadores = new CopyOnWriteArrayList<>();
@@ -20,8 +21,8 @@ public final class EventosTriaje {
         observadores.add(Objects.requireNonNull(observador));
     }
 
-    void publicar(Tipo tipo, String dni) {
-        var evento = new Evento(tipo, dni);
+    void publicar(Tipo tipo, Documento documento) {
+        var evento = new Evento(tipo, documento);
         for (var observador : observadores) {
             try {
                 observador.accept(evento);

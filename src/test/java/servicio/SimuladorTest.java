@@ -18,6 +18,7 @@ import servicio.ServicioSimulacion.Configuracion;
 import servicio.ServicioSimulacion.Escenario;
 import servicio.ServicioSimulacion.MediaNivel;
 import servicio.ServicioSimulacion.Punto;
+import static objetos.Paciente.Documento.dni;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SimuladorTest {
@@ -65,12 +66,12 @@ class SimuladorTest {
         var triaje = new ServicioTriaje(new PacientesSQLite(base), new TriajeSQLite(base),
                 referencia -> new ColaAtencionTreap(PrioridadTriaje.porUrgencia(referencia)), new EventosTriaje(),
                 Clock.fixed(Instant.parse("2026-11-27T10:00:00Z"), ZoneOffset.UTC));
-        triaje.registrar("Prueba", "Ficticia", "30", "Domicilio", "88888888", 302);
+        triaje.registrar("Prueba", "Ficticia", "01/01/2000", "Domicilio", dni("88888888"), 302);
         var antes = triaje.pendientes();
         new ServicioSimulacion(triaje.motivos()).comparar(
                 new Configuracion(5, 1, 2, 1, 2, 4, 8, 7, Escenario.HABITUAL));
         assertEquals(antes, triaje.pendientes());
-        assertTrue(new PacientesSQLite(base).buscar("00000001").isEmpty());
-        assertTrue(new AtencionesSQLite(base).historial("88888888").isEmpty());
+        assertTrue(new PacientesSQLite(base).buscar(dni("00000001")).isEmpty());
+        assertTrue(new AtencionesSQLite(base).historial(dni("88888888")).isEmpty());
     }
 }

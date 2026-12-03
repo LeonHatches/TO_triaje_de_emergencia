@@ -1,5 +1,6 @@
 package servicio;
 
+import objetos.Paciente.Documento;
 import excepciones.OperacionInvalidaException;
 import java.util.List;
 import java.util.Optional;
@@ -30,24 +31,23 @@ public final class ServicioPacientes {
         this.triaje = triaje;
     }
 
-    public Optional<Paciente> buscar(String dni) {
-        return pacientes.buscar(Validacion.dni(dni));
+    public Optional<Paciente> buscar(Documento documento) {
+        return pacientes.buscar(Validacion.requerido(documento, "Indica el documento del paciente."));
     }
 
-    public Optional<Ficha> buscarFicha(String dni) {
-        return buscar(dni).map(paciente -> {
-            String documento = paciente.getDni();
+    public Optional<Ficha> buscarFicha(Documento documento) {
+        return buscar(documento).map(paciente -> {
             return new Ficha(paciente, pacientes.datosClinicos(documento), atenciones.historial(documento),
                     triaje.reevaluaciones(documento));
         });
     }
 
-    public void guardarDatosClinicos(String dni, DatosClinicos datos) {
-        var paciente = buscar(dni).orElseThrow(() -> new OperacionInvalidaException("Paciente no registrado."));
-        pacientes.guardarDatosClinicos(paciente.getDni(), Validacion.requerido(datos, "Indica los datos clínicos."));
+    public void guardarDatosClinicos(Documento documento, DatosClinicos datos) {
+        var paciente = buscar(documento).orElseThrow(() -> new OperacionInvalidaException("Paciente no registrado."));
+        pacientes.guardarDatosClinicos(paciente.getDocumento(), Validacion.requerido(datos, "Indica los datos clínicos."));
     }
 
-    public Ficha consultarFicha(String dni) {
-        return buscarFicha(dni).orElseThrow(() -> new OperacionInvalidaException("Paciente no registrado."));
+    public Ficha consultarFicha(Documento documento) {
+        return buscarFicha(documento).orElseThrow(() -> new OperacionInvalidaException("Paciente no registrado."));
     }
 }

@@ -287,7 +287,7 @@ public final class ListaPacientes extends JPanel {
             identidad.add(etiqueta);
             identidad.add(Box.createVerticalStrut(3));
             JPanel detalles = transparente(new FlowLayout(FlowLayout.LEFT, 0, 0));
-            detalles.add(texto("DNI " + visita.paciente().getDni(), 11, AYUDA));
+            detalles.add(texto(visita.paciente().getDocumento().toString(), 11, AYUDA));
             JLabel distintivo = siguiente ? insignia("SIGUIENTE", Color.WHITE, PETROLEO, PETROLEO) : null;
             boolean espacio = ancho >= 178;
             if (siguiente && espacio) {

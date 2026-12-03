@@ -1,5 +1,6 @@
 package repositorio;
 
+import objetos.Paciente.Documento;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Comparator;
@@ -10,7 +11,7 @@ import objetos.PuestoAtencion;
 import objetos.Registro;
 
 public interface AtencionRepository {
-    List<Registro> historial(String dni);
+    List<Registro> historial(Documento documento);
     List<PuestoAtencion> puestos();
     void configurarPuestos(int cantidad);
 

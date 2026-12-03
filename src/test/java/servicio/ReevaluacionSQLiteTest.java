@@ -14,6 +14,7 @@ import org.junit.jupiter.api.io.TempDir;
 import persistencia.BaseSQLite;
 import persistencia.PacientesSQLite;
 import persistencia.TriajeSQLite;
+import static objetos.Paciente.Documento.dni;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ReevaluacionSQLiteTest {
@@ -35,8 +36,8 @@ class ReevaluacionSQLiteTest {
     void reordenaYConservaLlegadaMotivoEHistorialTrasReabrir() {
         var eventos = new EventosTriaje();
         var ingreso = abrir(LLEGADA, eventos);
-        ingreso.registrar("Caso", "Ficticio", "30", "Domicilio", "00000001", 301);
-        ingreso.registrar("Otro", "Caso", "40", "Domicilio", "00000002", 203);
+        ingreso.registrar("Caso", "Ficticio", "01/01/2000", "Domicilio", dni("00000001"), 301);
+        ingreso.registrar("Otro", "Caso", "01/01/2000", "Domicilio", dni("00000002"), 203);
         var anterior = ingreso.pendientes().getLast();
 
         var cambio = abrir(LLEGADA.plusSeconds(600), eventos);
@@ -46,7 +47,7 @@ class ReevaluacionSQLiteTest {
         assertThrows(OperacionInvalidaException.class,
                 () -> cambio.reevaluar(anterior.id(), anterior.triaje(), anterior.prioridad(), "Sin cambios"));
         cambio.reevaluar(anterior.id(), 1, 2, "Cambio manual de demostración");
-        assertEquals(new EventosTriaje.Evento(EventosTriaje.Tipo.EPISODIO_REEVALUADO, "00000001"), aviso.get());
+        assertEquals(new EventosTriaje.Evento(EventosTriaje.Tipo.EPISODIO_REEVALUADO, dni("00000001")), aviso.get());
 
         var reabierto = abrir(LLEGADA.plusSeconds(900), new EventosTriaje());
         var primero = reabierto.pendientes().getFirst();
@@ -54,7 +55,7 @@ class ReevaluacionSQLiteTest {
         assertEquals(anterior.llegada(), primero.llegada());
         assertEquals(anterior.motivo(), primero.motivo());
         assertEquals(cambio.ahora(), primero.evaluado());
-        var registro = reabierto.reevaluaciones("00000001").getFirst();
+        var registro = reabierto.reevaluaciones(dni("00000001")).getFirst();
         assertEquals(3, registro.nivelAnterior());
         assertEquals(anterior.prioridad(), registro.prioridadAnterior());
         assertEquals(1, registro.nivelNuevo());
@@ -67,7 +68,7 @@ class ReevaluacionSQLiteTest {
     @Test
     void revierteElHistorialSiFallaElCambioYGuardaIntervalosConfigurados() throws Exception {
         var servicio = abrir(LLEGADA, new EventosTriaje());
-        servicio.registrar("Caso", "Ficticio", "30", "Domicilio", "00000001", 301);
+        servicio.registrar("Caso", "Ficticio", "01/01/2000", "Domicilio", dni("00000001"), 301);
         var episodio = servicio.pendientes().getFirst();
         try (var conn = DriverManager.getConnection("jdbc:sqlite:" + archivo().toUri().toASCIIString());
              var sql = conn.createStatement()) {
@@ -78,7 +79,7 @@ class ReevaluacionSQLiteTest {
         }
         assertThrows(PersistenciaException.class, () -> servicio.reevaluar(episodio.id(), 2, 1, "Prueba"));
         assertEquals(episodio, servicio.pendientes().getFirst());
-        assertTrue(servicio.reevaluaciones("00000001").isEmpty());
+        assertTrue(servicio.reevaluaciones(dni("00000001")).isEmpty());
 
         assertEquals(List.of(0, 0, 0, 0, 0), servicio.intervalos());
         assertThrows(OperacionInvalidaException.class, () -> servicio.guardarIntervalos(List.of(1, 2, 3, 4, -5)));

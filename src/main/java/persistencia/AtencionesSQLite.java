@@ -11,6 +11,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.function.Function;
 import objetos.PacienteTriaje;
+import objetos.Paciente.Documento;
 import objetos.PuestoAtencion;
 import objetos.Registro;
 import repositorio.AtencionRepository;
@@ -23,15 +24,15 @@ public final class AtencionesSQLite implements AtencionRepository {
     }
 
     @Override
-    public List<Registro> historial(String dni) {
+    public List<Registro> historial(Documento documento) {
         return base.consultar(conexion -> {
             var historial = new LinkedList<Registro>();
             try (var consulta = conexion.prepareStatement("SELECT " + FilasSQLite.COLUMNAS_EPISODIO
                     + ", a.inicio, a.fin, a.enfermedad, a.receta " + FilasSQLite.TABLAS_EPISODIO + """
                     JOIN atenciones a ON a.episodio_id = e.id
-                    WHERE e.dni = ? ORDER BY a.fin DESC, e.id DESC
+                    WHERE p.tipo_documento = ? AND p.numero_documento = ? ORDER BY a.fin DESC, e.id DESC
                     """)) {
-                consulta.setString(1, dni);
+                FilasSQLite.fijarDocumento(consulta, 1, documento);
                 try (var filas = consulta.executeQuery()) {
                     while (filas.next()) {
                         historial.agregarAlFinal(new Registro(FilasSQLite.episodio(filas),
@@ -58,7 +59,7 @@ public final class AtencionesSQLite implements AtencionRepository {
                 , u.numero, e.inicio_atencion
                 FROM puestos u
                 LEFT JOIN episodios e ON e.puesto = u.numero
-                LEFT JOIN pacientes p ON p.dni = e.dni
+                LEFT JOIN pacientes p ON p.id = e.paciente_id
                 LEFT JOIN motivos m ON m.codigo = e.motivo_codigo
                 ORDER BY u.numero
                 """); var filas = consulta.executeQuery()) {
@@ -127,16 +128,17 @@ public final class AtencionesSQLite implements AtencionRepository {
         base.transaccion(conexion -> {
             try (var episodio = conexion.prepareStatement("""
                     UPDATE episodios SET estado = 'ATENDIDO', puesto = NULL, inicio_atencion = NULL
-                    WHERE id = ? AND dni = ? AND estado = 'EN_ATENCION' AND puesto = ? AND inicio_atencion = ?
+                    WHERE id = ? AND paciente_id = (SELECT id FROM pacientes WHERE tipo_documento = ? AND numero_documento = ?)
+                        AND estado = 'EN_ATENCION' AND puesto = ? AND inicio_atencion = ?
                     """);
                  var atencion = conexion.prepareStatement("""
                     INSERT INTO atenciones(episodio_id, inicio, fin, enfermedad, receta) VALUES (?, ?, ?, ?, ?)
                     """)) {
                 String inicio = registro.inicio().format(FilasSQLite.FECHA);
                 episodio.setLong(1, registro.episodio().id());
-                episodio.setString(2, registro.episodio().paciente().getDni());
-                episodio.setInt(3, puesto);
-                episodio.setString(4, inicio);
+                FilasSQLite.fijarDocumento(episodio, 2, registro.episodio().paciente().getDocumento());
+                episodio.setInt(4, puesto);
+                episodio.setString(5, inicio);
                 if (episodio.executeUpdate() != 1) {
                     throw new OperacionInvalidaException("La atención ya no está asignada a este puesto.");
                 }

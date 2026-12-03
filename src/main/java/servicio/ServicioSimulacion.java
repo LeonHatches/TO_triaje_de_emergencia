@@ -1,5 +1,6 @@
 package servicio;
 
+import objetos.Paciente.Documento;
 import estructuras.treap.Treap;
 import excepciones.OperacionInvalidaException;
 import java.time.LocalDateTime;
@@ -85,8 +86,9 @@ public final class ServicioSimulacion {
             int minuto = i / configuracion.escenario().grupo * configuracion.intervalo();
             var motivo = catalogo.get(azar.nextInt(catalogo.size()));
             int duracion = azar.nextInt(configuracion.duracionMinima(), configuracion.duracionMaxima() + 1);
-            var ficticio = new Paciente("Paciente " + id, "Simulado", 30, "Domicilio ficticio",
-                    String.format(Locale.ROOT, "%08d", id));
+            var ficticio = new Paciente("Paciente " + id, "Simulado", INICIO_VIRTUAL.toLocalDate().minusYears(30),
+                    "Domicilio ficticio",
+                    Documento.dni(String.format(Locale.ROOT, "%08d", id)));
             var episodio = new PacienteTriaje(id, ficticio, motivo, motivo.triaje(), motivo.prioridad(),
                     INICIO_VIRTUAL.plusMinutes(minuto), PacienteTriaje.Estado.EN_ESPERA);
             llegadas.add(new Llegada(episodio, minuto, duracion));

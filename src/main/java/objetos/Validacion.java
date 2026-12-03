@@ -2,7 +2,14 @@ package objetos;
 
 import excepciones.OperacionInvalidaException;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
+
 public final class Validacion {
+    private static final DateTimeFormatter NACIMIENTO =
+            DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT);
     private Validacion() {
     }
 
@@ -13,27 +20,21 @@ public final class Validacion {
         return valor.strip();
     }
 
-    public static String dni(String valor) {
-        String dni = valor == null ? "" : valor.strip();
-        if (!dni.matches("[0-9]{8}")) {
-            throw new OperacionInvalidaException("El DNI debe tener ocho dígitos.");
-        }
-        return dni;
-    }
-
-    public static int edad(String valor) {
+    public static LocalDate nacimiento(String valor, LocalDate hoy) {
+        LocalDate fecha;
         try {
-            return edad(Integer.parseInt(texto(valor, "Edad")));
-        } catch (NumberFormatException ex) {
-            throw new OperacionInvalidaException("La edad debe ser un número entero.");
+            fecha = LocalDate.parse(texto(valor, "Fecha de nacimiento"), NACIMIENTO);
+        } catch (DateTimeParseException ex) {
+            throw new OperacionInvalidaException("Usa una fecha válida con formato dd/mm/aaaa.");
         }
+        if (fecha.getYear() < 1 || fecha.isAfter(hoy)) {
+            throw new OperacionInvalidaException("La fecha de nacimiento debe ser válida y no puede ser futura.");
+        }
+        return fecha;
     }
 
-    static int edad(int años) {
-        if (años < 0 || años > 130) {
-            throw new OperacionInvalidaException("La edad debe estar entre 0 y 130 años.");
-        }
-        return años;
+    public static String mostrarNacimiento(LocalDate fecha) {
+        return fecha == null ? "" : NACIMIENTO.format(fecha);
     }
 
     public static <T> T requerido(T dato, String mensaje) {

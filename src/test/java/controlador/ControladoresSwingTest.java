@@ -34,6 +34,7 @@ import servicio.PrioridadTriaje;
 import servicio.ServicioAtencion;
 import servicio.ServicioPacientes;
 import servicio.ServicioTriaje;
+import static objetos.Paciente.Documento.dni;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ControladoresSwingTest {
@@ -76,7 +77,7 @@ class ControladoresSwingTest {
             return new Vistas(cola, busqueda, tabla);
         });
 
-        triaje.registrar("Persona ficticia", "Simulación", "24", "Calle inventada", "00000001", 102);
+        triaje.registrar("Persona ficticia", "Simulación", "01/01/2000", "Calle inventada", dni("00000001"), 102);
         esperar(() -> enEdt(() -> vistas.tabla.getRowCount() == 1));
         assertEquals(1, cambiosCola.poll(5, TimeUnit.SECONDS));
 
@@ -89,7 +90,7 @@ class ControladoresSwingTest {
         });
         var episodio = apertura.poll(5, TimeUnit.SECONDS);
         assertNotNull(episodio);
-        assertEquals("00000001", episodio.paciente().getDni());
+        assertEquals("00000001", episodio.paciente().getDocumento().numero());
         esperar(() -> enEdt(() -> componentes(vistas.busqueda)
                 .filter(JLabel.class::isInstance).map(JLabel.class::cast)
                 .anyMatch(etiqueta -> etiqueta.getText().contains("todavía no tiene un historial"))));

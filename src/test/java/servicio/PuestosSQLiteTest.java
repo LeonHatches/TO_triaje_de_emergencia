@@ -19,6 +19,7 @@ import persistencia.AtencionesSQLite;
 import persistencia.BaseSQLite;
 import persistencia.PacientesSQLite;
 import persistencia.TriajeSQLite;
+import static objetos.Paciente.Documento.dni;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PuestosSQLiteTest {
@@ -40,7 +41,7 @@ class PuestosSQLiteTest {
     }
 
     private static void ingresar(Sistema app, String dni, int motivo) {
-        app.triaje().registrar("Caso", "Ficticio", "24", "Domicilio", dni, motivo);
+        app.triaje().registrar("Caso", "Ficticio", "01/01/2000", "Domicilio", dni(dni), motivo);
     }
 
     @Test
@@ -54,8 +55,8 @@ class PuestosSQLiteTest {
         var primero = app.atencion().asignar(2, orden.getFirst().id());
         assertEquals(PacienteTriaje.Estado.EN_ATENCION, primero.episodio().estado());
         assertEquals(1, app.triaje().pendientes().size());
-        assertTrue(app.triaje().situacion("00000001").enAtencion());
-        assertThrows(OperacionInvalidaException.class, () -> app.triaje().encolar("00000001", 103));
+        assertTrue(app.triaje().situacion(dni("00000001")).enAtencion());
+        assertThrows(OperacionInvalidaException.class, () -> app.triaje().encolar(dni("00000001"), 103));
         assertThrows(OperacionInvalidaException.class, () -> app.triaje().reevaluar(primero.episodio().id(), 2, 1, "Prueba"));
         assertThrows(OperacionInvalidaException.class, () -> app.atencion().asignar(2, orden.getLast().id()));
         assertThrows(OperacionInvalidaException.class, () -> app.atencion().asignar(1, orden.getFirst().id()));
@@ -73,12 +74,12 @@ class PuestosSQLiteTest {
         otra.atencion().finalizar(primero, "Caso ficticio", "Indicaciones ficticias");
         assertEquals(1, otra.triaje().monitoreo().puestosDisponibles());
         assertEquals(1, otra.triaje().monitoreo().atendidosHoy());
-        assertEquals(primero.episodio().id(), otra.pacientes().consultarFicha("00000001").historial().getFirst().episodio().id());
-        assertTrue(otra.pacientes().consultarFicha("00000002").historial().isEmpty());
+        assertEquals(primero.episodio().id(), otra.pacientes().consultarFicha(dni("00000001")).historial().getFirst().episodio().id());
+        assertTrue(otra.pacientes().consultarFicha(dni("00000002")).historial().isEmpty());
         otra.atencion().configurarPuestos(1);
         assertEquals(List.of(segundo), abrir().atencion().puestos());
-        otra.triaje().encolar("00000001", 301);
-        assertEquals("00000001", otra.triaje().pendientes().getFirst().paciente().getDni());
+        otra.triaje().encolar(dni("00000001"), 301);
+        assertEquals("00000001", otra.triaje().pendientes().getFirst().paciente().getDocumento().numero());
     }
 
     @Test
@@ -153,10 +154,10 @@ class PuestosSQLiteTest {
                     """);
         }
         var migrado = abrir();
-        assertEquals(43, migrado.pacientes().consultarFicha("00000001").historial().getFirst().episodio().id());
-        assertEquals("Receta anterior", migrado.pacientes().consultarFicha("00000001").historial().getFirst().receta());
+        assertEquals(43, migrado.pacientes().consultarFicha(dni("00000001")).historial().getFirst().episodio().id());
+        assertEquals("Receta anterior", migrado.pacientes().consultarFicha(dni("00000001")).historial().getFirst().receta());
         assertEquals(99, migrado.triaje().pendientes().getFirst().id());
-        assertEquals("Reevaluación anterior", migrado.triaje().reevaluaciones("00000001").getFirst().motivo());
+        assertEquals("Reevaluación anterior", migrado.triaje().reevaluaciones(dni("00000001")).getFirst().motivo());
         migrado.atencion().asignar(1, 99);
         assertEquals(1, abrir().triaje().monitoreo().enAtencion());
     }

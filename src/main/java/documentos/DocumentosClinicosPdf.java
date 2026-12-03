@@ -6,9 +6,11 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import objetos.Paciente;
 import objetos.Registro;
+import objetos.Validacion;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
@@ -23,9 +25,9 @@ public final class DocumentosClinicosPdf {
 
     private DocumentosClinicosPdf() {}
 
-    public static void expediente(Path destino, ServicioPacientes.Ficha ficha) throws IOException {
+    public static void expediente(Path destino, ServicioPacientes.Ficha ficha, LocalDate fechaEmision) throws IOException {
         exportar(destino, "Expediente clínico digital", pdf -> {
-            paciente(pdf, ficha.paciente());
+            paciente(pdf, ficha.paciente(), fechaEmision);
             pdf.seccion("Datos clínicos");
             pdf.campo("Antecedentes", ficha.datos().antecedentes());
             pdf.campo("Alergias", ficha.datos().alergias());
@@ -45,16 +47,20 @@ public final class DocumentosClinicosPdf {
 
     public static void constancia(Path destino, Registro registro) throws IOException {
         exportar(destino, "Constancia de atención", pdf -> {
-            paciente(pdf, registro.episodio().paciente());
+            paciente(pdf, registro.episodio().paciente(), registro.inicio().toLocalDate());
             pdf.seccion("Atención registrada");
             atencion(pdf, registro);
         });
     }
 
-    private static void paciente(Pagina pdf, Paciente paciente) throws IOException {
+    private static void paciente(Pagina pdf, Paciente paciente, LocalDate fechaReferencia) throws IOException {
         pdf.seccion("Identificación del paciente");
         pdf.texto(paciente.getNombre() + " " + paciente.getApellidos());
-        pdf.texto("DNI " + paciente.getDni() + " · " + paciente.getEdad() + " años");
+        pdf.texto(paciente.getDocumento().toString());
+        String nacimiento = Validacion.mostrarNacimiento(paciente.getFechaNacimiento());
+        pdf.campo("Fecha de nacimiento", nacimiento.isEmpty() ? "Fecha pendiente" : nacimiento);
+        var edad = paciente.edadEn(fechaReferencia);
+        if (edad.isPresent()) pdf.campo("Edad", edad.getAsInt() + " años");
         pdf.campo("Domicilio", paciente.getDomicilio());
     }
 

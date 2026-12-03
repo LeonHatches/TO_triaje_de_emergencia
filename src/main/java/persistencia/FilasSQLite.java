@@ -1,11 +1,15 @@
 package persistencia;
 
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import objetos.Motivo;
+import objetos.Paciente.Documento;
 import objetos.Paciente;
+import objetos.Paciente.TipoDocumento;
 import objetos.PacienteTriaje;
 
 final class FilasSQLite {
@@ -18,11 +22,11 @@ final class FilasSQLite {
 
     static final String COLUMNAS_EPISODIO = """
             e.id, e.llegada, e.estado, e.nivel AS nivel_episodio, e.prioridad AS prioridad_episodio,
-            p.dni, p.nombre, p.apellidos, p.edad, p.domicilio,
+            p.tipo_documento, p.numero_documento, p.nombre, p.apellidos, p.fecha_nacimiento, p.domicilio,
             m.codigo, m.descripcion, m.nivel, m.prioridad
             """ + ", " + EVALUADO + " AS evaluado ";
     static final String TABLAS_EPISODIO = """
-            FROM episodios e JOIN pacientes p ON p.dni = e.dni
+            FROM episodios e JOIN pacientes p ON p.id = e.paciente_id
             JOIN motivos m ON m.codigo = e.motivo_codigo
             """;
 
@@ -30,8 +34,18 @@ final class FilasSQLite {
     }
 
     static Paciente paciente(ResultSet fila) throws SQLException {
-        return new Paciente(fila.getString("nombre"), fila.getString("apellidos"), fila.getInt("edad"),
-                fila.getString("domicilio"), fila.getString("dni"));
+        String nacimiento = fila.getString("fecha_nacimiento");
+        return new Paciente(fila.getString("nombre"), fila.getString("apellidos"),
+                nacimiento == null ? null : LocalDate.parse(nacimiento), fila.getString("domicilio"), documento(fila));
+    }
+
+    static Documento documento(ResultSet fila) throws SQLException {
+        return new Documento(TipoDocumento.valueOf(fila.getString("tipo_documento")), fila.getString("numero_documento"));
+    }
+
+    static void fijarDocumento(PreparedStatement sql, int posicion, Documento documento) throws SQLException {
+        sql.setString(posicion, documento.tipo().name());
+        sql.setString(posicion + 1, documento.numero());
     }
 
     static Motivo motivo(ResultSet fila) throws SQLException {

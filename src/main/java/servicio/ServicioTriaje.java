@@ -1,5 +1,6 @@
 package servicio;
 
+import objetos.Paciente.Documento;
 import excepciones.OperacionInvalidaException;
 import java.time.Clock;
 import java.time.Duration;
@@ -39,12 +40,17 @@ public final class ServicioTriaje {
         return repositorio.motivos();
     }
 
-    public void registrar(String nombre, String apellidos, String edad, String domicilio, String dni, Integer motivo) {
-        ingresar(new Paciente(nombre, apellidos, Validacion.edad(edad), domicilio, dni), true, motivo);
+    public void registrar(String nombre, String apellidos, String nacimiento, String domicilio, Documento documento, Integer motivo) {
+        ingresar(new Paciente(nombre, apellidos, Validacion.nacimiento(nacimiento, ahora().toLocalDate()), domicilio, documento), true, motivo);
     }
 
-    public void encolar(String dni, Integer motivo) {
-        Paciente paciente = pacientes.buscar(Validacion.dni(dni)).orElseThrow(() ->
+    public void completarNacimiento(Documento documento, String nacimiento) {
+        pacientes.completarNacimiento(documento, Validacion.nacimiento(nacimiento, ahora().toLocalDate()));
+        eventos.publicar(EventosTriaje.Tipo.PACIENTE_ACTUALIZADO, documento);
+    }
+
+    public void encolar(Documento documento, Integer motivo) {
+        Paciente paciente = pacientes.buscar(documento).orElseThrow(() ->
                 new OperacionInvalidaException("El paciente debe estar registrado para ingresar a la cola."));
         ingresar(paciente, false, motivo);
     }
@@ -55,9 +61,9 @@ public final class ServicioTriaje {
                 .orElseThrow(() -> new OperacionInvalidaException("El motivo de atención no existe."));
         repositorio.ingresar(paciente, nuevo, motivo, LocalDateTime.now(reloj));
         if (nuevo) {
-            eventos.publicar(EventosTriaje.Tipo.PACIENTE_REGISTRADO, paciente.getDni());
+            eventos.publicar(EventosTriaje.Tipo.PACIENTE_REGISTRADO, paciente.getDocumento());
         }
-        eventos.publicar(EventosTriaje.Tipo.EPISODIO_ENCOLADO, paciente.getDni());
+        eventos.publicar(EventosTriaje.Tipo.EPISODIO_ENCOLADO, paciente.getDocumento());
     }
 
     public LocalDateTime ahora() {
@@ -66,12 +72,12 @@ public final class ServicioTriaje {
 
     public void reevaluar(long id, int nivel, int prioridad, String razon) {
         Reevaluacion.validarClasificacion(nivel, prioridad);
-        String dni = repositorio.reevaluar(id, nivel, prioridad, Validacion.texto(razon, "Motivo de reevaluación"), ahora());
-        eventos.publicar(EventosTriaje.Tipo.EPISODIO_REEVALUADO, dni);
+        Documento documento = repositorio.reevaluar(id, nivel, prioridad, Validacion.texto(razon, "Motivo de reevaluación"), ahora());
+        eventos.publicar(EventosTriaje.Tipo.EPISODIO_REEVALUADO, documento);
     }
 
-    public List<Reevaluacion> reevaluaciones(String dni) {
-        return repositorio.reevaluaciones(Validacion.dni(dni));
+    public List<Reevaluacion> reevaluaciones(Documento documento) {
+        return repositorio.reevaluaciones(documento);
     }
 
     public List<Integer> intervalos() {
@@ -111,19 +117,18 @@ public final class ServicioTriaje {
     }
 
     /** Posición de la visita pendiente en la misma cola que se muestra en pantalla. */
-    public int posicionPendiente(String dni) {
-        String documento = Validacion.dni(dni);
+    public int posicionPendiente(Documento documento) {
         int posicion = 1;
         for (PacienteTriaje visita : pendientes()) {
-            if (visita.paciente().getDni().equals(documento)) return posicion;
+            if (visita.paciente().getDocumento().equals(documento)) return posicion;
             posicion++;
         }
         return 0;
     }
 
-    public SituacionPaciente situacion(String dni) {
-        int posicion = posicionPendiente(dni);
-        return new SituacionPaciente(posicion, posicion == 0 && repositorio.enAtencion(Validacion.dni(dni)));
+    public SituacionPaciente situacion(Documento documento) {
+        int posicion = posicionPendiente(documento);
+        return new SituacionPaciente(posicion, posicion == 0 && repositorio.enAtencion(documento));
     }
 
     public PacienteTriaje seleccionarSiguiente(long id) {

@@ -9,12 +9,16 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.time.LocalDate;
 import javax.swing.*;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableModel;
 import objetos.DatosClinicos;
 import objetos.Paciente;
+import objetos.Paciente.TipoDocumento;
+import objetos.Validacion;
 import objetos.SituacionPaciente;
 import objetos.Registro;
 import objetos.Reevaluacion;
@@ -31,6 +35,7 @@ public final class BuscarPacientes extends JPanel {
     private JTable tabla;
     private long seleccionado = -1;
     private Consumer<Ficha> alEditar = ficha -> {};
+    private Consumer<Paciente> alCompletarNacimiento = paciente -> {};
     private Consumer<Ficha> alExportar = ficha -> {};
     private Consumer<Registro> alConstancia = registro -> {};
 
@@ -40,7 +45,7 @@ public final class BuscarPacientes extends JPanel {
         dni.setPreferredSize(new Dimension(222, 38));
         errorDni.setIcon(Iconos.obtener("circle-alert", 14, TEXTO_ERROR));
         errorDni.setVisible(false);
-        add(cabecera("Pacientes", dni, buscar, errorDni), BorderLayout.NORTH);
+        add(cabecera("Pacientes", dni.selectorTipo(), dni, buscar, errorDni), BorderLayout.NORTH);
         add(resultado);
         inicial();
         escuchar(dni, () -> {
@@ -49,11 +54,26 @@ public final class BuscarPacientes extends JPanel {
         });
     }
 
-    public void alBuscar(Consumer<String> consultar) {
-        buscar.addActionListener(evento -> consultar.accept(dni.getText()));
+    public void alBuscar(BiConsumer<TipoDocumento, String> consultar) {
+        buscar.addActionListener(evento -> consultar.accept(dni.tipo(), dni.getText()));
         dni.addActionListener(evento -> {
-            if (buscar.isEnabled()) consultar.accept(dni.getText());
+            if (buscar.isEnabled()) consultar.accept(dni.tipo(), dni.getText());
         });
+    }
+
+    public void alCompletarNacimiento(Consumer<Paciente> accion) { alCompletarNacimiento = accion; }
+
+    public Optional<String> pedirNacimiento() {
+        var campo = new JTextField(15);
+        campo.putClientProperty("JTextField.placeholderText", "dd/mm/aaaa");
+        var formulario = columna(null);
+        formulario.add(texto("Fecha de nacimiento · dd/mm/aaaa", 13, TEXTO));
+        formulario.add(campo);
+        if (JOptionPane.showConfirmDialog(this, formulario, "Completar fecha de nacimiento",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
+            return Optional.empty();
+        }
+        return Optional.of(campo.getText());
     }
 
     public void alEditar(Consumer<Ficha> accion) { alEditar = accion; }
@@ -76,7 +96,7 @@ public final class BuscarPacientes extends JPanel {
     public void mostrarNoEncontrado() {
         mostrarCargando(false);
         mostrar(vacio("user-round-search", "Paciente no registrado",
-                "Verifica el DNI o ingresa a Admisión para registrar al paciente.", null));
+                "Verifica el documento o ingresa a Admisión para registrar al paciente.", null));
     }
 
     public void mostrarErrorConsulta(String mensaje) {
@@ -87,23 +107,24 @@ public final class BuscarPacientes extends JPanel {
     private void inicial() {
         mostrarCargando(false);
         mostrar(vacio("user-round-search", "Consulta de pacientes",
-                "Ingresa un DNI para ver la ficha y el historial de atenciones.", null));
+                "Ingresa un documento para ver la ficha y el historial de atenciones.", null));
     }
 
     private void mostrarCargando(boolean cargando) {
         errorDni.setVisible(false);
         dni.putClientProperty("JComponent.outline", null);
         dni.setEnabled(!cargando);
+        dni.selectorTipo().setEnabled(!cargando);
         buscar.setEnabled(!cargando);
         buscar.setText(cargando ? "Buscando…" : "Buscar");
         icono(buscar, cargando ? "loader-circle" : "search", true);
     }
 
-    public void mostrarFicha(Ficha expediente, SituacionPaciente situacion) {
+    public void mostrarFicha(Ficha expediente, SituacionPaciente situacion, LocalDate hoy) {
         mostrarCargando(false);
         registros = expediente.historial();
         JPanel ficha = panel(new BorderLayout(), SUPERFICIE);
-        ficha.add(identidad(expediente.paciente(), situacion), BorderLayout.NORTH);
+        ficha.add(identidad(expediente.paciente(), situacion, hoy), BorderLayout.NORTH);
 
         JPanel cuerpo = panel(new BorderLayout(), SUPERFICIE);
         JPanel encabezado = panel(new BorderLayout(), SUPERFICIE);
@@ -116,6 +137,11 @@ public final class BuscarPacientes extends JPanel {
         var editar = boton("Datos clínicos", null, false);
         editar.addActionListener(e -> alEditar.accept(expediente));
         acciones.add(editar);
+        if (expediente.paciente().getFechaNacimiento() == null) {
+            var completar = boton("Completar nacimiento", null, false);
+            completar.addActionListener(e -> alCompletarNacimiento.accept(expediente.paciente()));
+            acciones.add(completar);
+        }
         var cambios = boton("Reevaluaciones", null, false);
         cambios.addActionListener(e -> mostrarReevaluaciones(expediente.reevaluaciones()));
         acciones.add(cambios);
@@ -213,7 +239,7 @@ public final class BuscarPacientes extends JPanel {
         return Optional.of(destino);
     }
 
-    private JPanel identidad(Paciente paciente, SituacionPaciente situacion) {
+    private JPanel identidad(Paciente paciente, SituacionPaciente situacion, LocalDate hoy) {
         JPanel encabezado = panel(new GridBagLayout(), SUPERFICIE);
         encabezado.setBorder(BorderFactory.createCompoundBorder(linea(0, 0, 1, 0), margen(19, 26, 17, 26)));
         JLabel iniciales = titulo(Iniciales.de(paciente), 16, Color.WHITE);
@@ -244,10 +270,13 @@ public final class BuscarPacientes extends JPanel {
         encabezado.add(persona, c);
         c.gridx = 1;
         c.weightx = .12;
-        encabezado.add(dato("DNI", paciente.getDni(), 1), c);
+        encabezado.add(dato(paciente.getDocumento().tipo().toString(), paciente.getDocumento().numero(), 1), c);
         c.gridx = 2;
         c.weightx = .11;
-        encabezado.add(dato("EDAD", paciente.getEdad() + " años", 1), c);
+        var edad = paciente.edadEn(hoy);
+        String valorEdad = edad.isPresent() ? edad.getAsInt() + " años" : "Fecha pendiente";
+        String nacimiento = Validacion.mostrarNacimiento(paciente.getFechaNacimiento());
+        encabezado.add(dato("EDAD / NACIMIENTO", edad.isPresent() ? valorEdad + " · " + nacimiento : valorEdad, 1), c);
         c.gridx = 3;
         c.weightx = .37;
         c.insets = new Insets(0, 0, 0, 0);

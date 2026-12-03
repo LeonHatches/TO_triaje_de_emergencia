@@ -118,7 +118,7 @@ public final class AtencionController {
         vista.mostrarOcupado(false);
         var episodio = asignacion.episodio();
         var panel = formularios.computeIfAbsent(episodio.id(), id -> {
-            var nuevo = new AtencionPaciente(episodio, asignacion.numero());
+            var nuevo = new AtencionPaciente(episodio, asignacion.numero(), asignacion.inicio().toLocalDate());
             nuevo.alRetroceder(ventana::mostrarPuestos);
             nuevo.alGuardar((enfermedad, receta) -> guardar(nuevo, asignacion, enfermedad, receta));
             return nuevo;

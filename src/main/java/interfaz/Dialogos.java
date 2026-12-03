@@ -4,6 +4,7 @@ import java.awt.*;
 import java.awt.event.KeyEvent;
 import javax.swing.*;
 import objetos.PacienteTriaje;
+import objetos.Paciente.Documento;
 import static interfaz.TemaVisual.*;
 
 public final class Dialogos {
@@ -23,9 +24,9 @@ public final class Dialogos {
         mostrar(padre, Tipo.ERROR, titulo, mensaje, "Entendido", null);
     }
 
-    public static boolean confirmarAlta(Component padre, String dni) {
+    public static boolean confirmarAlta(Component padre, Documento documento) {
         return mostrar(padre, Tipo.CONFIRMACION, "Paciente no registrado",
-                "No existe un paciente con DNI " + dni + ". ¿Deseas registrarlo?", "Registrar paciente", "Cancelar");
+                "No existe un paciente con " + documento + ". ¿Deseas registrarlo?", "Registrar paciente", "Cancelar");
     }
 
     public static boolean confirmarCambio(Component padre, PacienteTriaje nuevo) {
