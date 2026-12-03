@@ -17,6 +17,7 @@ import persistencia.AtencionesSQLite;
 import persistencia.BaseSQLite;
 import persistencia.PacientesSQLite;
 import persistencia.TriajeSQLite;
+import static objetos.Paciente.Documento.dni;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AgingTest {
@@ -40,11 +41,11 @@ class AgingTest {
     private record Sistema(ServicioTriaje triaje, ServicioAtencion atencion, RelojManual reloj) {
         void registrar(int dni, int motivo, int minuto) {
             reloj.fijar(minuto, 0);
-            triaje.registrar("Paciente " + dni, "Ficticio", "30", "Laboratorio", "%08d".formatted(dni), motivo);
+            triaje.registrar("Paciente " + dni, "Ficticio", "01/01/1990", "Laboratorio", dni("%08d".formatted(dni)), motivo);
         }
 
         List<String> orden() {
-            return triaje.pendientes().stream().map(e -> e.paciente().getDni()).toList();
+            return triaje.pendientes().stream().map(e -> e.paciente().getDocumento().numero()).toList();
         }
     }
 
@@ -99,7 +100,7 @@ class AgingTest {
         var antes = app.triaje().pendientes();
         long idReciente = antes.getFirst().id();
         long idAntiguo = antes.getLast().id();
-        assertEquals("00000002", antes.getFirst().paciente().getDni());
+        assertEquals("00000002", antes.getFirst().paciente().getDocumento().numero());
         assertThrows(OperacionInvalidaException.class, () -> app.atencion().asignar(1, idAntiguo));
 
         app.reloj().fijar(20, 0);
@@ -114,13 +115,13 @@ class AgingTest {
         assertEquals(3, primera.episodio().triaje());
         assertEquals(1, segunda.episodio().prioridad());
         assertTrue(app.triaje().pendientes().isEmpty());
-        assertTrue(app.triaje().reevaluaciones("00000001").isEmpty());
+        assertTrue(app.triaje().reevaluaciones(dni("00000001")).isEmpty());
 
         app.atencion().finalizar(primera, "Caso ficticio", "Indicaciones de prueba");
         assertFalse(app.atencion().puestos().getFirst().ocupado());
         assertTrue(app.atencion().puestos().getLast().ocupado());
         var baseReabierta = new BaseSQLite(temporal.resolve("aging.sqlite"));
-        var historial = new AtencionesSQLite(baseReabierta).historial("00000001");
+        var historial = new AtencionesSQLite(baseReabierta).historial(dni("00000001"));
         assertEquals(2, historial.getFirst().episodio().prioridad());
         assertEquals(idReciente, new AtencionesSQLite(baseReabierta).puestos().getLast().episodio().id());
     }
@@ -135,7 +136,7 @@ class AgingTest {
             app.registrar(i + 1, 301, i * 10);
             var siguiente = app.triaje().pendientes().getFirst();
             var asignacion = app.atencion().asignar(1, siguiente.id());
-            atendidos.add(asignacion.episodio().paciente().getDni());
+            atendidos.add(asignacion.episodio().paciente().getDocumento().numero());
             app.atencion().finalizar(asignacion, "Caso ficticio", "Indicaciones de prueba");
         }
         assertEquals(List.of("00000002", "00000003", "00000004", "00000001"), atendidos);
