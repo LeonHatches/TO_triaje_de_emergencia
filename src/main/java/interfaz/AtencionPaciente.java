@@ -1,6 +1,7 @@
 package interfaz;
 
 import java.awt.*;
+import java.time.LocalDate;
 import java.util.function.BiConsumer;
 import javax.swing.*;
 import objetos.PacienteTriaje;
@@ -20,7 +21,7 @@ public final class AtencionPaciente extends JPanel {
     private boolean afeccionInvalida;
     private boolean recetaInvalida;
 
-    public AtencionPaciente(PacienteTriaje episodio, int puesto) {
+    public AtencionPaciente(PacienteTriaje episodio, int puesto, LocalDate fechaAtencion) {
         super(new BorderLayout());
         setBackground(LIENZO);
         JPanel cabecera = cabecera("Atención del paciente", texto("Puesto " + puesto + " · Visita " + episodio.id(), 13, AYUDA));
@@ -31,7 +32,7 @@ public final class AtencionPaciente extends JPanel {
 
         JPanel cuerpo = panel(new BorderLayout(), LIENZO);
         JPanel resumenAnclado = new PanelDesplazable(new BorderLayout(), SUPERFICIE);
-        resumenAnclado.add(resumen(episodio), BorderLayout.NORTH);
+        resumenAnclado.add(resumen(episodio, fechaAtencion), BorderLayout.NORTH);
         JScrollPane resumen = scroll(resumenAnclado);
         resumen.setPreferredSize(new Dimension(304, 0));
         resumen.setBorder(linea(0, 0, 0, 1));
@@ -50,7 +51,7 @@ public final class AtencionPaciente extends JPanel {
         });
     }
 
-    private JPanel resumen(PacienteTriaje visita) {
+    private JPanel resumen(PacienteTriaje visita, LocalDate fechaAtencion) {
         var paciente = visita.paciente();
         JPanel resumen = columna(SUPERFICIE);
         JPanel identidad = transparente(new BorderLayout(12, 0));
@@ -63,7 +64,7 @@ public final class AtencionPaciente extends JPanel {
         JTextArea persona = textoLargo(paciente.getNombre() + " " + paciente.getApellidos(), 15, PETROLEO);
         persona.setRows(2);
         nombre.add(persona);
-        nombre.add(texto("DNI " + paciente.getDni(), 12, AYUDA));
+        nombre.add(texto(paciente.getDocumento().toString(), 12, AYUDA));
         JPanel figura = transparente(new BorderLayout());
         figura.add(avatar, BorderLayout.NORTH);
         identidad.add(figura, BorderLayout.WEST);
@@ -71,7 +72,8 @@ public final class AtencionPaciente extends JPanel {
         resumen.add(seccion(identidad));
 
         JPanel datos = transparente(new BorderLayout(12, 0));
-        datos.add(dato("Edad", paciente.getEdad() + " años", 1), BorderLayout.WEST);
+        var edad = paciente.edadEn(fechaAtencion);
+        datos.add(dato("Edad al iniciar", edad.isPresent() ? edad.getAsInt() + " años" : "Fecha pendiente", 1), BorderLayout.WEST);
         datos.add(dato("Domicilio", paciente.getDomicilio(), 2));
         resumen.add(seccion(datos));
 
