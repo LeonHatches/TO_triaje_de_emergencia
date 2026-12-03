@@ -10,6 +10,8 @@ import java.util.EnumMap;
 import java.util.Map;
 import java.util.Optional;
 import objetos.Paciente;
+import objetos.Paciente.Documento;
+import objetos.Paciente.TipoDocumento;
 import objetos.Registro;
 import objetos.SituacionPaciente;
 import objetos.Validacion;
@@ -26,8 +28,8 @@ public final class PacienteController {
     private final PanelIngresarPaciente ingreso;
     private final BuscarPacientes busqueda;
     private boolean altaNueva;
-    private String dniIngreso;
-    private String dniConsultado;
+    private Documento documentoIngreso;
+    private Documento documentoConsultado;
     private long consultaFicha;
     private long consultaPendiente;
 
@@ -41,6 +43,7 @@ public final class PacienteController {
         ingreso.alEnviar(this::ingresar);
         ingreso.alValidar(this::erroresIngreso);
         busqueda.alBuscar(this::buscarFicha);
+        busqueda.alCompletarNacimiento(this::completarNacimiento);
         busqueda.alEditar(this::editarDatosClinicos);
         busqueda.alExportar(this::exportarExpediente);
         busqueda.alConstancia(this::exportarConstancia);
@@ -48,21 +51,21 @@ public final class PacienteController {
             if (evento.tipo() != EventosTriaje.Tipo.PACIENTE_REGISTRADO) {
                 EjecutorSwing.enEdt(() -> {
                     actualizarPendiente();
-                    if (dniConsultado != null) mostrarFicha(dniConsultado);
+                    if (documentoConsultado != null) mostrarFicha(documentoConsultado);
                 });
             }
         });
     }
 
-    private void buscarParaIngreso(String dni) {
-        dniIngreso = null;
+    private void buscarParaIngreso(TipoDocumento tipo, String numero) {
+        documentoIngreso = null;
         ingreso.prepararBusqueda();
-        String documento;
+        Documento documento;
         try {
-            documento = Validacion.dni(dni);
+            documento = new Documento(tipo, numero);
         } catch (OperacionInvalidaException ex) {
             ingreso.mostrarOcupado(false);
-            ingreso.mostrarErrorDni(errorDni(ex.getMessage(), dni));
+            ingreso.mostrarErrorDni(ex.getMessage());
             return;
         }
         EjecutorSwing.ejecutar(() -> {
@@ -71,7 +74,7 @@ public final class PacienteController {
         }, resultado -> {
             altaNueva = resultado.paciente().isEmpty();
             if (resultado.paciente().isPresent()) {
-                dniIngreso = documento;
+                documentoIngreso = documento;
                 ingreso.mostrarOcupado(false);
                 ingreso.mostrarPaciente(resultado.paciente().get(), resultado.situacion());
             } else {
@@ -88,13 +91,13 @@ public final class PacienteController {
             if (formulario.nombre().isBlank()) errores.put(Campo.NOMBRES, "Campo obligatorio");
             if (formulario.apellidos().isBlank()) errores.put(Campo.APELLIDOS, "Campo obligatorio");
             if (formulario.domicilio().isBlank()) errores.put(Campo.DOMICILIO, "Campo obligatorio");
-            if (formulario.edad().isBlank()) {
-                errores.put(Campo.EDAD, "Campo obligatorio");
+            if (formulario.nacimiento().isBlank()) {
+                errores.put(Campo.NACIMIENTO, "Campo obligatorio");
             } else {
                 try {
-                    Validacion.edad(formulario.edad());
+                    Validacion.nacimiento(formulario.nacimiento(), triaje.ahora().toLocalDate());
                 } catch (OperacionInvalidaException ex) {
-                    errores.put(Campo.EDAD, ex.getMessage());
+                    errores.put(Campo.NACIMIENTO, ex.getMessage());
                 }
             }
         }
@@ -104,17 +107,18 @@ public final class PacienteController {
 
     private void ingresar(PanelIngresarPaciente.Formulario formulario) {
         boolean nuevo = altaNueva;
+        var documento = new Documento(formulario.tipo(), formulario.numero());
         ingreso.mostrarOcupado(true);
         EjecutorSwing.ejecutar(() -> {
             if (nuevo) {
-                triaje.registrar(formulario.nombre(), formulario.apellidos(), formulario.edad(),
-                        formulario.domicilio(), formulario.dni(), formulario.motivo());
+                triaje.registrar(formulario.nombre(), formulario.apellidos(), formulario.nacimiento(),
+                        formulario.domicilio(), documento, formulario.motivo());
             } else {
-                triaje.encolar(formulario.dni(), formulario.motivo());
+                triaje.encolar(documento, formulario.motivo());
             }
             return nuevo ? "Paciente registrado y agregado a la cola." : "Paciente agregado a la cola.";
         }, mensaje -> {
-            dniIngreso = null;
+            documentoIngreso = null;
             ingreso.limpiarFormulario();
             ingreso.mostrarOcupado(false);
             Dialogos.informar(ingreso, mensaje);
@@ -128,50 +132,58 @@ public final class PacienteController {
     }
 
     private void actualizarPendiente() {
-        String dni = dniIngreso;
-        if (dni == null) return;
+        Documento documento = documentoIngreso;
+        if (documento == null) return;
         long solicitud = ++consultaPendiente;
-        EjecutorSwing.ejecutar(() -> triaje.situacion(dni), situacion -> {
-            if (solicitud == consultaPendiente && dni.equals(dniIngreso)) ingreso.mostrarSituacion(situacion);
+        EjecutorSwing.ejecutar(() -> triaje.situacion(documento), situacion -> {
+            if (solicitud == consultaPendiente && documento.equals(documentoIngreso)) ingreso.mostrarSituacion(situacion);
         }, mensaje -> {});
     }
 
-    private void buscarFicha(String dni) {
+    private void buscarFicha(TipoDocumento tipo, String numero) {
         ++consultaFicha;
-        dniConsultado = null;
+        documentoConsultado = null;
         try {
-            dniConsultado = Validacion.dni(dni);
+            documentoConsultado = new Documento(tipo, numero);
         } catch (OperacionInvalidaException ex) {
-            busqueda.mostrarErrorDni(errorDni(ex.getMessage(), dni));
+            busqueda.mostrarErrorDni(ex.getMessage());
             return;
         }
         busqueda.mostrarBuscando();
-        mostrarFicha(dniConsultado);
+        mostrarFicha(documentoConsultado);
     }
 
-    private void mostrarFicha(String dni) {
+    private void mostrarFicha(Documento documento) {
         long solicitud = ++consultaFicha;
-        EjecutorSwing.ejecutar(() -> pacientes.buscarFicha(dni).map(ficha ->
-                new Consulta(ficha, triaje.situacion(dni))), consulta -> {
+        EjecutorSwing.ejecutar(() -> pacientes.buscarFicha(documento).map(ficha ->
+                new Consulta(ficha, triaje.situacion(documento))), consulta -> {
             if (solicitud != consultaFicha) return;
             if (consulta.isEmpty()) {
                 busqueda.mostrarNoEncontrado();
             } else {
                 var resultado = consulta.get();
-                busqueda.mostrarFicha(resultado.ficha(), resultado.situacion());
+                busqueda.mostrarFicha(resultado.ficha(), resultado.situacion(), triaje.ahora().toLocalDate());
             }
         }, mensaje -> {
             if (solicitud == consultaFicha) busqueda.mostrarErrorConsulta(mensaje);
         });
     }
 
+    private void completarNacimiento(Paciente paciente) {
+        busqueda.pedirNacimiento().ifPresent(fecha -> EjecutorSwing.ejecutar(() -> {
+            triaje.completarNacimiento(paciente.getDocumento(), fecha);
+            return null;
+        }, ignorado -> Dialogos.informar(busqueda, "Fecha de nacimiento guardada."),
+                mensaje -> Dialogos.advertir(busqueda, mensaje)));
+    }
+
     private void editarDatosClinicos(ServicioPacientes.Ficha ficha) {
-        String dni = ficha.paciente().getDni();
+        Documento documento = ficha.paciente().getDocumento();
         busqueda.pedirDatosClinicos(ficha.datos()).ifPresent(datos -> EjecutorSwing.ejecutar(() -> {
-            pacientes.guardarDatosClinicos(dni, datos);
+            pacientes.guardarDatosClinicos(documento, datos);
             return null;
         }, ignorado -> {
-            if (dni.equals(dniConsultado)) mostrarFicha(dni);
+            if (documento.equals(documentoConsultado)) mostrarFicha(documento);
             Dialogos.informar(busqueda, "Datos clínicos guardados.");
         }, mensaje -> Dialogos.error(busqueda, "No se pudieron guardar los datos clínicos", mensaje)));
     }
@@ -179,7 +191,8 @@ public final class PacienteController {
     private void exportarExpediente(ServicioPacientes.Ficha ficha) {
         busqueda.elegirDestinoPdf("expediente.pdf").ifPresent(destino ->
                 EjecutorSwing.ejecutar(() -> {
-                    DocumentosClinicosPdf.expediente(destino, pacientes.consultarFicha(ficha.paciente().getDni()));
+                    DocumentosClinicosPdf.expediente(destino, pacientes.consultarFicha(ficha.paciente().getDocumento()),
+                            triaje.ahora().toLocalDate());
                     return null;
                 }, ignorado -> Dialogos.informar(busqueda, "Expediente PDF guardado."),
                         mensaje -> Dialogos.error(busqueda, "No se pudo exportar el expediente", mensaje)));
@@ -194,11 +207,4 @@ public final class PacienteController {
                         mensaje -> Dialogos.error(busqueda, "No se pudo exportar la constancia", mensaje)));
     }
 
-    private static String errorDni(String mensaje, String dni) {
-        String texto = dni.strip();
-        if (texto.matches("[0-9]+") && texto.length() != 8) {
-            return "El DNI debe tener 8 dígitos (" + texto.length() + " ingresados).";
-        }
-        return mensaje;
-    }
 }
