@@ -8,7 +8,9 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import objetos.PacienteTriaje;
 import objetos.Motivo;
 import objetos.PacienteTriaje;
 import org.junit.jupiter.api.Test;
@@ -57,6 +59,19 @@ class AgingTest {
         return new Sistema(new ServicioTriaje(pacientes, new TriajeSQLite(base),
                 referencia -> new ColaAtencionTreap(PrioridadTriaje.porUrgencia(referencia)), eventos, reloj),
                 new ServicioAtencion(new AtencionesSQLite(base), eventos, reloj), reloj);
+    }
+
+    @Test
+    void elTreapAceptaOtroComparadorSinCambiarElNivelClinicoDeProduccion() {
+        var app = sistema();
+        app.registrar(1, 401, 0);
+        app.registrar(2, 201, 1);
+        var pendientes = app.triaje().pendientes();
+        var porLlegada = new ColaAtencionTreap(Comparator.comparing(PacienteTriaje::llegada));
+
+        assertEquals(List.of("00000001", "00000002"), porLlegada.ordenar(pendientes).stream()
+                .map(e -> e.paciente().getDocumento().numero()).toList());
+        assertEquals(List.of("00000002", "00000001"), app.orden());
     }
 
     @Test
