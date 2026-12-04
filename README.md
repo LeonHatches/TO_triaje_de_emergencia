@@ -4,16 +4,23 @@ Proyecto del curso de Tecnología de Objetos. La aplicación registra pacientes,
 
 ## Ejecutar la aplicación
 
-Necesitas **Java 22 o posterior**. Después de compilar, abre `Ejecutar-Triaje.cmd` en Windows o ejecuta el JAR generado con el comando de la sección siguiente.
+Abre `sistema-triaje-3.0.1-app.jar` con **Java 22 o posterior**. El mismo archivo sirve en Windows, macOS y Linux de escritorio. Puedes abrirlo con doble clic si tu sistema tiene los archivos `.jar` asociados con Java.
+
+También puedes ejecutarlo desde la carpeta que contiene el archivo.
+
+```sh
+java -jar sistema-triaje-3.0.1-app.jar
+```
 
 ## Compilar desde el código
 
-Usa **JDK 22 o posterior** y **Maven 3.9 o posterior**. Desde la raíz del repositorio, ejecuta estos comandos.
+Usa **JDK 22 o posterior** y **Maven 3.9 o posterior**. Desde la raíz del repositorio, ejecuta este comando.
 
 ```sh
-mvn verify
-java -jar target/sistema-triaje-1.0.0-app.jar
+mvn clean verify
 ```
+
+El archivo que puedes distribuir es `target/sistema-triaje-3.0.1-app.jar`. Incluye las dependencias de la aplicación.
 
 ## Cola y datos de prueba
 
@@ -22,7 +29,7 @@ La cola compara primero el nivel de triaje. Dentro de un mismo nivel, cada 20 mi
 La aplicación guarda los datos en SQLite, en `~/.sistema-triaje/triaje.sqlite`. Para hacer una demostración con datos ficticios, puedes usar una base aparte.
 
 ```sh
-java "-Dtriaje.db=triaje-demo.sqlite" -jar target/sistema-triaje-1.0.0-app.jar
+java "-Dtriaje.db=triaje-demo.sqlite" -jar target/sistema-triaje-3.0.1-app.jar
 ```
 
 ## Admisión y reevaluación
