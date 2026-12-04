@@ -4,6 +4,7 @@ import excepciones.OperacionInvalidaException;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
+import objetos.Diagnostico;
 import objetos.PuestoAtencion;
 import objetos.Registro;
 import objetos.Validacion;
@@ -46,11 +47,15 @@ public final class ServicioAtencion {
     }
 
     public void finalizar(PuestoAtencion asignacion, String enfermedad, String receta) {
+        finalizar(asignacion, List.of(new Diagnostico(enfermedad)), receta);
+    }
+
+    public void finalizar(PuestoAtencion asignacion, List<Diagnostico> diagnosticos, String receta) {
         if (!Validacion.requerido(asignacion, "Abre una atención antes de guardarla.").ocupado()) {
             throw new OperacionInvalidaException("Selecciona un puesto con una atención activa.");
         }
         atenciones.finalizar(asignacion.numero(), new Registro(asignacion.episodio(), asignacion.inicio(),
-                LocalDateTime.now(reloj), enfermedad, receta));
+                LocalDateTime.now(reloj), diagnosticos, receta));
         eventos.publicar(EventosTriaje.Tipo.ATENCION_FINALIZADA, asignacion.episodio().paciente().getDocumento());
     }
 }

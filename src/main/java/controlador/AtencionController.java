@@ -6,9 +6,11 @@ import interfaz.Dialogos;
 import interfaz.PuestosAtencion;
 import interfaz.VentanaPrincipal;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import javax.swing.JOptionPane;
 import objetos.PacienteTriaje;
+import objetos.Diagnostico;
 import objetos.PuestoAtencion;
 import servicio.EventosTriaje;
 import servicio.ServicioAtencion;
@@ -120,21 +122,21 @@ public final class AtencionController {
         var panel = formularios.computeIfAbsent(episodio.id(), id -> {
             var nuevo = new AtencionPaciente(episodio, asignacion.numero(), asignacion.inicio().toLocalDate());
             nuevo.alRetroceder(ventana::mostrarPuestos);
-            nuevo.alGuardar((enfermedad, receta) -> guardar(nuevo, asignacion, enfermedad, receta));
+            nuevo.alGuardar((diagnosticos, receta) -> guardar(nuevo, asignacion, diagnosticos, receta));
             return nuevo;
         });
         ventana.mostrarAtencion(panel);
     }
 
-    private void guardar(AtencionPaciente panel, PuestoAtencion asignacion, String enfermedad, String receta) {
-        boolean faltaAfeccion = enfermedad.isBlank();
+    private void guardar(AtencionPaciente panel, PuestoAtencion asignacion, List<Diagnostico> diagnosticos, String receta) {
+        boolean faltaAfeccion = diagnosticos.isEmpty();
         boolean faltaReceta = receta.isBlank();
         panel.mostrarValidacion(faltaAfeccion, faltaReceta);
         if (faltaAfeccion || faltaReceta) return;
 
         panel.mostrarGuardando(true);
         EjecutorSwing.ejecutar(() -> {
-            atenciones.finalizar(asignacion, enfermedad, receta);
+            atenciones.finalizar(asignacion, diagnosticos, receta);
             return null;
         }, ignorado -> {
             formularios.remove(asignacion.episodio().id());

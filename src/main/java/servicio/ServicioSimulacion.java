@@ -18,6 +18,19 @@ import objetos.PacienteTriaje;
 import objetos.Validacion;
 
 public final class ServicioSimulacion {
+    private static final EstrategiaOrdenAtencion CLINICA = new PrioridadClinica();
+    private static final EstrategiaOrdenAtencion FIFO = new FifoExperimental();
+
+    public enum ModoComparacion {
+        CAPACIDAD("Comparar capacidad"), ESTRATEGIAS("Comparar estrategias");
+
+        private final String etiqueta;
+
+        ModoComparacion(String etiqueta) { this.etiqueta = etiqueta; }
+
+        @Override public String toString() { return etiqueta; }
+    }
+
     public enum Escenario {
         HABITUAL("Demanda habitual", 1), MASIVA("Llegada masiva", 5);
 
@@ -33,9 +46,28 @@ public final class ServicioSimulacion {
     }
 
     public record Configuracion(int pacientes, int puestosA, int puestosB, int intervalo,
-                                int duracionMinima, int duracionMaxima, int horizonte, long semilla, Escenario escenario) {
+                                int duracionMinima, int duracionMaxima, int horizonte, long semilla, Escenario escenario,
+                                ModoComparacion modo, EstrategiaOrdenAtencion estrategia) {
+        /** Conserva la comparación de capacidad con prioridad clínica de la versión anterior. */
+        public Configuracion(int pacientes, int puestosA, int puestosB, int intervalo,
+                             int duracionMinima, int duracionMaxima, int horizonte, long semilla, Escenario escenario) {
+            this(pacientes, puestosA, puestosB, intervalo, duracionMinima, duracionMaxima, horizonte,
+                    semilla, escenario, ModoComparacion.CAPACIDAD, CLINICA);
+        }
+
         public Configuracion {
             Validacion.requerido(escenario, "Selecciona un escenario de demanda.");
+            Validacion.requerido(modo, "Selecciona un modo de comparación.");
+            if (modo == ModoComparacion.CAPACIDAD) {
+                Validacion.requerido(estrategia, "Selecciona la estrategia común para comparar capacidad.");
+            } else {
+                if (puestosA != puestosB) {
+                    throw new OperacionInvalidaException("La comparación de estrategias requiere la misma cantidad de puestos en A y B.");
+                }
+                if (estrategia != null) {
+                    throw new OperacionInvalidaException("La comparación de estrategias utiliza prioridad clínica frente a FIFO; no elijas una estrategia común.");
+                }
+            }
             if (pacientes < 1 || pacientes > 5000 || puestosA < 1 || puestosA > ServicioAtencion.MAX_PUESTOS
                     || puestosB < 1 || puestosB > ServicioAtencion.MAX_PUESTOS || intervalo < 1 || intervalo > 1440
                     || duracionMinima < 1 || duracionMaxima > 1440 || duracionMinima > duracionMaxima
@@ -46,21 +78,69 @@ public final class ServicioSimulacion {
                 throw new OperacionInvalidaException("Amplía el horizonte para incluir todas las llegadas o reduce el intervalo o la cantidad.");
             }
         }
+
+        public static Builder builder() { return new Builder(); }
+
+        /** Los parámetros no tienen valores implícitos; el record valida el resultado completo. */
+        public static final class Builder {
+            private Integer pacientes;
+            private Integer puestosA;
+            private Integer puestosB;
+            private Integer intervalo;
+            private Integer duracionMinima;
+            private Integer duracionMaxima;
+            private Integer horizonte;
+            private Long semilla;
+            private Escenario escenario;
+            private ModoComparacion modo;
+            private EstrategiaOrdenAtencion estrategia;
+
+            private Builder() {}
+
+            public Builder pacientes(int valor) { pacientes = valor; return this; }
+            public Builder puestosA(int valor) { puestosA = valor; return this; }
+            public Builder puestosB(int valor) { puestosB = valor; return this; }
+            public Builder puestosComunes(int valor) { puestosA = valor; puestosB = valor; return this; }
+            public Builder intervalo(int minutos) { intervalo = minutos; return this; }
+            public Builder duracionMinima(int minutos) { duracionMinima = minutos; return this; }
+            public Builder duracionMaxima(int minutos) { duracionMaxima = minutos; return this; }
+            public Builder horizonte(int minutos) { horizonte = minutos; return this; }
+            public Builder semilla(long valor) { semilla = valor; return this; }
+            public Builder escenario(Escenario valor) { escenario = valor; return this; }
+            public Builder modo(ModoComparacion valor) { modo = valor; return this; }
+            public Builder estrategia(EstrategiaOrdenAtencion valor) { estrategia = valor; return this; }
+
+            public Configuracion build() {
+                return new Configuracion(obligatorio(pacientes, "Pacientes"), obligatorio(puestosA, "Puestos A o comunes"),
+                        obligatorio(puestosB, "Puestos B o comunes"), obligatorio(intervalo, "Intervalo de llegada"),
+                        obligatorio(duracionMinima, "Duración mínima"), obligatorio(duracionMaxima, "Duración máxima"),
+                        obligatorio(horizonte, "Horizonte"), obligatorio(semilla, "Semilla"), escenario, modo, estrategia);
+            }
+
+            private static <T> T obligatorio(T valor, String campo) {
+                return Validacion.requerido(valor, "Falta configurar: " + campo + ".");
+            }
+        }
     }
 
     public record Punto(int minuto, int enCola) {}
 
     public record MediaNivel(int iniciadas, double minutos) {}
 
+    /** Traza verificable: duración y episodio originales, junto al minuto de inicio. */
+    public record InicioAtencion(PacienteTriaje episodio, int minuto, int duracion) {}
+
     public record Resultado(int puestos, int generados, int atendidos, int enAtencion, int pendientes,
-                            double esperaMedia, int esperaMaxima, List<MediaNivel> esperaPorNivel, List<Punto> cola) {
+                            double esperaMedia, int esperaMaxima, List<MediaNivel> esperaPorNivel, List<Punto> cola,
+                            String estrategia, List<InicioAtencion> inicios) {
         public Resultado {
             esperaPorNivel = List.copyOf(esperaPorNivel);
             cola = List.copyOf(cola);
+            inicios = List.copyOf(inicios);
         }
     }
 
-    public record Comparacion(Resultado a, Resultado b) {}
+    public record Comparacion(ModoComparacion modo, Resultado a, Resultado b) {}
 
     private record Llegada(PacienteTriaje episodio, int minuto, int duracion) {}
 
@@ -74,8 +154,11 @@ public final class ServicioSimulacion {
 
     public Comparacion comparar(Configuracion configuracion) {
         var llegadas = generar(configuracion);
-        return new Comparacion(simular(llegadas, configuracion.horizonte(), configuracion.puestosA()),
-                simular(llegadas, configuracion.horizonte(), configuracion.puestosB()));
+        var estrategiaA = configuracion.modo() == ModoComparacion.CAPACIDAD ? configuracion.estrategia() : CLINICA;
+        var estrategiaB = configuracion.modo() == ModoComparacion.CAPACIDAD ? configuracion.estrategia() : FIFO;
+        return new Comparacion(configuracion.modo(),
+                simular(llegadas, configuracion.horizonte(), configuracion.puestosA(), estrategiaA),
+                simular(llegadas, configuracion.horizonte(), configuracion.puestosB(), estrategiaB));
     }
 
     private List<Llegada> generar(Configuracion configuracion) {
@@ -93,13 +176,14 @@ public final class ServicioSimulacion {
                     INICIO_VIRTUAL.plusMinutes(minuto), PacienteTriaje.Estado.EN_ESPERA);
             llegadas.add(new Llegada(episodio, minuto, duracion));
         }
-        return llegadas;
+        return List.copyOf(llegadas);
     }
 
-    private Resultado simular(List<Llegada> llegadas, int horizonte, int puestos) {
+    private Resultado simular(List<Llegada> llegadas, int horizonte, int puestos, EstrategiaOrdenAtencion estrategia) {
         var pendientes = new LinkedHashMap<Long, Llegada>();
         var finales = new PriorityQueue<Integer>();
         var puntos = new ArrayList<Punto>();
+        var inicios = new ArrayList<InicioAtencion>();
         int[] iniciadas = new int[5];
         long[] minutos = new long[5];
         int recibidas = 0;
@@ -121,7 +205,7 @@ public final class ServicioSimulacion {
             }
             if (finales.size() < puestos && !pendientes.isEmpty()) {
                 var referencia = INICIO_VIRTUAL.plusMinutes(minuto);
-                var criterio = PrioridadTriaje.porUrgencia(referencia);
+                var criterio = estrategia.comparador(referencia);
                 var cola = new Treap<>(Comparator.comparing(Llegada::episodio, criterio));
                 pendientes.values().forEach(cola::insertar);
                 while (finales.size() < puestos && !pendientes.isEmpty()) {
@@ -129,6 +213,7 @@ public final class ServicioSimulacion {
                     cola.eliminar(proximo);
                     pendientes.remove(proximo.episodio().id());
                     finales.add(minuto + proximo.duracion());
+                    inicios.add(new InicioAtencion(proximo.episodio(), minuto, proximo.duracion()));
                     int espera = minuto - proximo.minuto();
                     int nivel = proximo.episodio().triaje() - 1;
                     iniciadas[nivel]++;
@@ -146,6 +231,6 @@ public final class ServicioSimulacion {
                 .toList();
         return new Resultado(puestos, llegadas.size(), atendidas, finales.size(), pendientes.size(),
                 totalIniciadas == 0 ? 0 : (double) java.util.Arrays.stream(minutos).sum() / totalIniciadas,
-                maxima, porNivel, puntos);
+                maxima, porNivel, puntos, estrategia.nombre(), inicios);
     }
 }

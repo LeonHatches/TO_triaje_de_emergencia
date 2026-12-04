@@ -12,6 +12,7 @@ import objetos.BancoMotivos;
 import org.sqlite.SQLiteConfig;
 
 public final class BaseSQLite {
+    private static final int VERSION = 5;
     private final String url;
 
     public BaseSQLite(Path archivo) {
@@ -67,13 +68,13 @@ public final class BaseSQLite {
     private void inicializar(Path ruta) {
         boolean existente = Files.exists(ruta);
         consultar(conexion -> {
-            // Solo esta conexión de migración reconstruye la tabla referenciada por atenciones.
+            // Las migraciones anteriores a v4 reconstruyen la tabla referenciada por atenciones.
             try (var sql = conexion.createStatement()) {
                 int version = version(sql);
-                if (version > 4) throw new SQLException("La base requiere una versión posterior del sistema.");
-                if (version < 4) {
+                if (version > VERSION) throw new SQLException("La base requiere una versión posterior del sistema.");
+                if (version < VERSION) {
                     if (existente) respaldar(conexion, ruta);
-                    sql.execute("PRAGMA foreign_keys = OFF");
+                    if (version < 4) sql.execute("PRAGMA foreign_keys = OFF");
                 }
             }
             return transaccion(conexion, this::prepararEsquema);
@@ -90,7 +91,7 @@ public final class BaseSQLite {
         Path copia = null;
         try {
             // SQLite incluye los datos confirmados aunque todavía estén en el WAL.
-            copia = Files.createTempFile(ruta.getParent(), ruta.getFileName() + ".antes-v4-", ".bak");
+            copia = Files.createTempFile(ruta.getParent(), ruta.getFileName() + ".antes-v" + VERSION + "-", ".bak");
             try (var guardar = conexion.prepareStatement("VACUUM INTO ?")) {
                 guardar.setString(1, copia.toString());
                 guardar.execute();
@@ -110,7 +111,7 @@ public final class BaseSQLite {
     private Void prepararEsquema(Connection conexion) throws SQLException {
         try (var sql = conexion.createStatement()) {
             int version = version(sql);
-            if (version > 4) throw new SQLException("La base requiere una versión posterior del sistema.");
+            if (version > VERSION) throw new SQLException("La base requiere una versión posterior del sistema.");
             sql.executeUpdate("""
                     CREATE TABLE IF NOT EXISTS triajes (
                         nivel INTEGER PRIMARY KEY CHECK (nivel BETWEEN 1 AND 5)
@@ -190,6 +191,7 @@ public final class BaseSQLite {
                         """);
             }
             if (version < 4) MigracionPuestos.migrarIdentidad(sql);
+            MigracionDiagnosticos.aplicar(sql, version);
         }
         try (var nivel = conexion.prepareStatement("INSERT INTO triajes VALUES (?) ON CONFLICT(nivel) DO NOTHING");
              var motivo = conexion.prepareStatement("""

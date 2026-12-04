@@ -16,6 +16,7 @@ import javax.swing.*;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableModel;
 import objetos.DatosClinicos;
+import objetos.Diagnostico;
 import objetos.Paciente;
 import objetos.Paciente.TipoDocumento;
 import objetos.Validacion;
@@ -26,7 +27,7 @@ import servicio.ServicioPacientes.Ficha;
 import static interfaz.TemaVisual.*;
 
 public final class BuscarPacientes extends JPanel {
-    private static final String[] COLUMNAS = {"FECHA Y HORA", "MOTIVO", "AFECCIÓN MÉDICA", "RECETA"};
+    private static final String[] COLUMNAS = {"FECHA Y HORA", "MOTIVO", "DIAGNÓSTICOS", "RECETA"};
     private final CampoDni dni = new CampoDni();
     private final JButton buscar = boton("Buscar", "search", true);
     private final JLabel errorDni = texto("", 12, TEXTO_ERROR);
@@ -301,7 +302,8 @@ public final class BuscarPacientes extends JPanel {
         };
         for (Registro registro : registros) {
             modelo.addRow(new Object[]{FECHA.format(registro.fin()), registro.episodio().motivo().descripcion(),
-                    registro.enfermedad(), registro.receta()});
+                    registro.diagnosticos().stream().map(Diagnostico::descripcion).collect(java.util.stream.Collectors.joining("; ")),
+                    registro.receta()});
         }
         tabla = new JTable(modelo);
         prepararTabla(tabla, 50);
@@ -396,7 +398,15 @@ public final class BuscarPacientes extends JPanel {
         nivel.setAlignmentX(LEFT_ALIGNMENT);
         datos.add(nivel);
         datos.add(Box.createVerticalStrut(12));
-        datos.add(dato("Afección médica", registro.enfermedad(), 2));
+        datos.add(destacado("DIAGNÓSTICOS DE LA ATENCIÓN", 11, AYUDA));
+        datos.add(Box.createVerticalStrut(6));
+        int orden = 1;
+        for (Diagnostico diagnostico : registro.diagnosticos()) {
+            var descripcion = new TextoDiagnostico(orden++ + ". " + diagnostico.descripcion());
+            descripcion.setToolTipText(diagnostico.descripcion());
+            datos.add(descripcion);
+            datos.add(Box.createVerticalStrut(8));
+        }
         datos.add(Box.createVerticalStrut(4));
         datos.add(texto("Receta", 12, AYUDA));
         datos.add(Box.createVerticalStrut(6));
@@ -416,6 +426,37 @@ public final class BuscarPacientes extends JPanel {
         destino.add(scroll);
         destino.revalidate();
         destino.repaint();
+    }
+
+    /** Ajusta la altura al ancho del detalle para que BoxLayout no recorte diagnósticos largos. */
+    private static final class TextoDiagnostico extends JTextArea {
+        TextoDiagnostico(String texto) {
+            super(texto);
+            setEditable(false);
+            setOpaque(false);
+            setBorder(null);
+            setMargin(new Insets(0, 0, 0, 0));
+            setAlignmentX(LEFT_ALIGNMENT);
+            setLineWrap(true);
+            setWrapStyleWord(true);
+            setFont(getFont().deriveFont(13f));
+            setForeground(PETROLEO);
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            if (getParent() == null || getParent().getWidth() == 0 || getUI() == null) return super.getPreferredSize();
+            Insets margen = getParent().getInsets();
+            int ancho = Math.max(1, getParent().getWidth() - margen.left - margen.right);
+            var vista = getUI().getRootView(this);
+            vista.setSize(ancho, Integer.MAX_VALUE);
+            return new Dimension(ancho, (int) Math.ceil(vista.getPreferredSpan(javax.swing.text.View.Y_AXIS)));
+        }
+
+        @Override
+        public Dimension getMaximumSize() {
+            return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+        }
     }
 
     private void mostrar(JComponent contenido) {

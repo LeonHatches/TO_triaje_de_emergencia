@@ -11,6 +11,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.function.Function;
 import objetos.PacienteTriaje;
+import objetos.Diagnostico;
 import objetos.Paciente.Documento;
 import objetos.PuestoAtencion;
 import objetos.Registro;
@@ -28,17 +29,35 @@ public final class AtencionesSQLite implements AtencionRepository {
         return base.consultar(conexion -> {
             var historial = new LinkedList<Registro>();
             try (var consulta = conexion.prepareStatement("SELECT " + FilasSQLite.COLUMNAS_EPISODIO
-                    + ", a.inicio, a.fin, a.enfermedad, a.receta " + FilasSQLite.TABLAS_EPISODIO + """
+                    + ", a.inicio, a.fin, a.receta, d.orden, d.descripcion AS diagnostico " + FilasSQLite.TABLAS_EPISODIO + """
                     JOIN atenciones a ON a.episodio_id = e.id
-                    WHERE p.tipo_documento = ? AND p.numero_documento = ? ORDER BY a.fin DESC, e.id DESC
+                    LEFT JOIN diagnosticos_atencion d ON d.episodio_id = a.episodio_id
+                    WHERE p.tipo_documento = ? AND p.numero_documento = ? ORDER BY a.fin DESC, e.id DESC, d.orden
                     """)) {
                 FilasSQLite.fijarDocumento(consulta, 1, documento);
                 try (var filas = consulta.executeQuery()) {
+                    PacienteTriaje episodio = null;
+                    LocalDateTime inicio = null;
+                    LocalDateTime fin = null;
+                    String receta = null;
+                    var diagnosticos = new ArrayList<Diagnostico>();
                     while (filas.next()) {
-                        historial.agregarAlFinal(new Registro(FilasSQLite.episodio(filas),
-                                LocalDateTime.parse(filas.getString("inicio"), FilasSQLite.FECHA),
-                                LocalDateTime.parse(filas.getString("fin"), FilasSQLite.FECHA),
-                                filas.getString("enfermedad"), filas.getString("receta")));
+                        if (episodio == null || episodio.id() != filas.getLong("id")) {
+                            if (episodio != null) {
+                                historial.agregarAlFinal(new Registro(episodio, inicio, fin, diagnosticos, receta));
+                            }
+                            episodio = FilasSQLite.episodio(filas);
+                            inicio = LocalDateTime.parse(filas.getString("inicio"), FilasSQLite.FECHA);
+                            fin = LocalDateTime.parse(filas.getString("fin"), FilasSQLite.FECHA);
+                            receta = filas.getString("receta");
+                            diagnosticos = new ArrayList<>();
+                        }
+                        String descripcion = filas.getString("diagnostico");
+                        if (descripcion == null) throw new SQLException("Una atención no tiene diagnósticos registrados.");
+                        diagnosticos.add(new Diagnostico(descripcion));
+                    }
+                    if (episodio != null) {
+                        historial.agregarAlFinal(new Registro(episodio, inicio, fin, diagnosticos, receta));
                     }
                 }
             }
@@ -132,7 +151,10 @@ public final class AtencionesSQLite implements AtencionRepository {
                         AND estado = 'EN_ATENCION' AND puesto = ? AND inicio_atencion = ?
                     """);
                  var atencion = conexion.prepareStatement("""
-                    INSERT INTO atenciones(episodio_id, inicio, fin, enfermedad, receta) VALUES (?, ?, ?, ?, ?)
+                    INSERT INTO atenciones(episodio_id, inicio, fin, receta) VALUES (?, ?, ?, ?)
+                    """);
+                 var diagnostico = conexion.prepareStatement("""
+                    INSERT INTO diagnosticos_atencion(episodio_id, orden, descripcion) VALUES (?, ?, ?)
                     """)) {
                 String inicio = registro.inicio().format(FilasSQLite.FECHA);
                 episodio.setLong(1, registro.episodio().id());
@@ -146,9 +168,15 @@ public final class AtencionesSQLite implements AtencionRepository {
                 atencion.setLong(1, registro.episodio().id());
                 atencion.setString(2, inicio);
                 atencion.setString(3, registro.fin().format(FilasSQLite.FECHA));
-                atencion.setString(4, registro.enfermedad());
-                atencion.setString(5, registro.receta());
+                atencion.setString(4, registro.receta());
                 atencion.executeUpdate();
+                for (int i = 0; i < registro.diagnosticos().size(); i++) {
+                    diagnostico.setLong(1, registro.episodio().id());
+                    diagnostico.setInt(2, i + 1);
+                    diagnostico.setString(3, registro.diagnosticos().get(i).descripcion());
+                    diagnostico.addBatch();
+                }
+                diagnostico.executeBatch();
             }
             return null;
         });

@@ -74,7 +74,9 @@ public final class DocumentosClinicosPdf {
             triaje += " · Clasificación inicial " + clasificacion(visita.motivo().triaje(), visita.motivo().prioridad());
         }
         pdf.campo("Clasificación al atender", triaje);
-        pdf.campo("Afección médica", registro.enfermedad());
+        for (int i = 0; i < registro.diagnosticos().size(); i++) {
+            pdf.campo("Diagnóstico " + (i + 1), registro.diagnosticos().get(i).descripcion());
+        }
         pdf.campo("Receta", registro.receta());
     }
 
