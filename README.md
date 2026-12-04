@@ -4,11 +4,7 @@ Proyecto del curso de Tecnología de Objetos. La aplicación registra pacientes,
 
 ## Ejecutar la aplicación
 
-Descarga el [JAR ejecutable](https://github.com/LeonHatches/TO_triaje_de_emergencias/raw/refs/heads/main/sistema-triaje-1.0.0-app.jar). Necesitas **Java 22 o posterior**. En Windows puedes abrirlo con doble clic si los `.jar` están asociados a Java. Para abrirlo desde la terminal, ejecuta este comando en la carpeta de descarga.
-
-```sh
-java -jar sistema-triaje-1.0.0-app.jar
-```
+Necesitas **Java 22 o posterior**. Después de compilar, abre `Ejecutar-Triaje.cmd` en Windows o ejecuta el JAR generado con el comando de la sección siguiente.
 
 ## Compilar desde el código
 
@@ -26,11 +22,11 @@ La cola compara primero el nivel de triaje. Dentro de un mismo nivel, cada 20 mi
 La aplicación guarda los datos en SQLite, en `~/.sistema-triaje/triaje.sqlite`. Para hacer una demostración con datos ficticios, puedes usar una base aparte.
 
 ```sh
-java "-Dtriaje.db=triaje-demo.sqlite" -jar sistema-triaje-1.0.0-app.jar
+java "-Dtriaje.db=triaje-demo.sqlite" -jar target/sistema-triaje-1.0.0-app.jar
 ```
 
-## Material para la exposición
+## Admisión y reevaluación
 
-- [Guía de estudio del equipo](GUIA_ESTUDIO_EQUIPO.md)
-- [Informe de la Parte 2](INFORME_PARTE_2.md)
-- [Informe de Aging](INFORME_AGING.md)
+En Admisión y Pacientes puedes identificar a una persona por DNI, carné de extranjería o pasaporte. La edad se calcula con la fecha de nacimiento. Si la base anterior solo guardaba una edad, la ficha indica que la fecha está pendiente y ofrece completarla. Antes de migrar una base existente al esquema v4, se guarda una copia `.bak` junto a la base.
+
+Para reevaluar una visita, selecciona un motivo del mismo catálogo que usa Admisión y escribe la justificación. El historial registra el criterio y el cambio de clasificación. La visita conserva su motivo de ingreso.
