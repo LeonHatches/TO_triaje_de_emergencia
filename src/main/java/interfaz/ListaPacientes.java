@@ -12,6 +12,7 @@ import java.util.function.LongConsumer;
 import javax.swing.*;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.TableCellRenderer;
+import objetos.Motivo;
 import objetos.PacienteTriaje;
 import static interfaz.TemaVisual.*;
 
@@ -25,13 +26,15 @@ public final class ListaPacientes extends JPanel {
     private final JTable tabla = new JTable(new ModeloCola());
     private final JPanel aviso = transparente(new BorderLayout());
     private final JPanel vacio;
+    private final List<Motivo> catalogo;
     private boolean abriendo;
     private boolean reevaluando;
     private LocalDateTime ahora;
     private List<Integer> intervalos = List.of(0, 0, 0, 0, 0);
 
-    public ListaPacientes() {
+    public ListaPacientes(List<Motivo> catalogo) {
         super(new BorderLayout());
+        this.catalogo = List.copyOf(catalogo);
         setBackground(SUPERFICIE);
 
         JPanel cabecera = cabecera("Cola de espera", cantidad);
@@ -98,7 +101,7 @@ public final class ListaPacientes extends JPanel {
         });
     }
 
-    public record Cambio(int nivel, int prioridad, String motivo) {}
+    public record Cambio(int codigo, String justificacion) {}
 
     public void alReevaluar(Consumer<PacienteTriaje> accion) {
         reevaluar.addActionListener(e -> {
@@ -108,37 +111,58 @@ public final class ListaPacientes extends JPanel {
     }
 
     public Optional<Cambio> pedirReevaluacion(PacienteTriaje episodio) {
-        var nivel = new JComboBox<>(new String[]{"T1", "T2", "T3", "T4", "T5"});
-        nivel.setSelectedIndex(episodio.triaje() - 1);
-        var prioridad = new JSpinner(new SpinnerNumberModel(episodio.prioridad(), 1, Integer.MAX_VALUE, 1));
-        var motivo = new JTextArea(4, 26);
-        motivo.setLineWrap(true);
-        motivo.setWrapStyleWord(true);
-        JPanel formulario = columna(null);
+        var motivos = PanelIngresarPaciente.selectorDeMotivos(catalogo);
+        motivos.getAccessibleContext().setAccessibleName("Motivo de reevaluación");
+        motivos.setAlignmentX(LEFT_ALIGNMENT);
+        var justificacion = new JTextArea(4, 30);
+        justificacion.setLineWrap(true);
+        justificacion.setWrapStyleWord(true);
+        var formulario = columna(null);
         formulario.add(destacado("Visita " + episodio.id() + " · " + episodio.paciente().getNombre() + " "
                 + episodio.paciente().getApellidos(), 14, PETROLEO));
         formulario.add(Box.createVerticalStrut(8));
-        var clasificacion = transparente(new FlowLayout(FlowLayout.LEFT, 9, 4));
-        clasificacion.setAlignmentX(LEFT_ALIGNMENT);
-        clasificacion.add(texto("Nivel", 13, TEXTO));
-        clasificacion.add(nivel);
-        clasificacion.add(texto("Prioridad", 13, TEXTO));
-        clasificacion.add(prioridad);
-        formulario.add(clasificacion);
+        formulario.add(texto("Motivo de ingreso: " + episodio.motivo().descripcion(), 12, SECUNDARIO));
+        var actual = transparente(new FlowLayout(FlowLayout.LEFT, 6, 4));
+        actual.setAlignmentX(LEFT_ALIGNMENT);
+        actual.add(texto("Clasificación actual", 12, SECUNDARIO));
+        actual.add(IndicadorTriaje.nivel(episodio.triaje(), false));
+        actual.add(IndicadorTriaje.prioridad(episodio.prioridad()));
+        formulario.add(actual);
+        formulario.add(Box.createVerticalStrut(8));
         formulario.add(texto("Motivo de reevaluación", 13, TEXTO));
-        var desplazamiento = new JScrollPane(motivo);
+        formulario.add(motivos);
+        var clasificacion = transparente(new FlowLayout(FlowLayout.LEFT, 6, 4));
+        clasificacion.setAlignmentX(LEFT_ALIGNMENT);
+        formulario.add(clasificacion);
+        motivos.addActionListener(e -> {
+            clasificacion.removeAll();
+            if (motivos.getSelectedItem() instanceof Motivo motivo) {
+                clasificacion.add(IndicadorTriaje.nivel(motivo.triaje(), false));
+                clasificacion.add(texto("Prioridad", 12, SECUNDARIO));
+                clasificacion.add(IndicadorTriaje.prioridad(motivo.prioridad()));
+            }
+            clasificacion.revalidate();
+            clasificacion.repaint();
+        });
+
+        var etiqueta = texto("Justificación", 13, TEXTO);
+        etiqueta.setLabelFor(justificacion);
+        formulario.add(etiqueta);
+        var desplazamiento = new JScrollPane(justificacion);
         desplazamiento.setAlignmentX(LEFT_ALIGNMENT);
         formulario.add(desplazamiento);
-        while (JOptionPane.showConfirmDialog(this, formulario, "Reevaluar visita",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
-            try {
-                prioridad.commitEdit();
-                if (!motivo.getText().isBlank()) {
-                    return Optional.of(new Cambio(nivel.getSelectedIndex() + 1, (Integer) prioridad.getValue(), motivo.getText()));
-                }
-                Dialogos.advertir(this, "Completa el motivo de la reevaluación.");
-            } catch (java.text.ParseException ex) {
-                Dialogos.advertir(this, "La prioridad debe ser un número entero positivo.");
+
+        Object[] acciones = {"Confirmar reevaluación", "Cancelar"};
+        while (JOptionPane.showOptionDialog(this, formulario, "Reevaluar visita",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE, null, acciones, acciones[0]) == 0) {
+            if (!(motivos.getSelectedItem() instanceof Motivo seleccionado)) {
+                Dialogos.advertir(this, "Selecciona un motivo de reevaluación.");
+            } else if (justificacion.getText().isBlank()) {
+                Dialogos.advertir(this, "Completa la justificación de la reevaluación.");
+            } else if (seleccionado.triaje() == episodio.triaje() && seleccionado.prioridad() == episodio.prioridad()) {
+                Dialogos.advertir(this, "Selecciona un motivo que cambie la clasificación.");
+            } else {
+                return Optional.of(new Cambio(seleccionado.codigo(), justificacion.getText()));
             }
         }
         return Optional.empty();

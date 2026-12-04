@@ -59,7 +59,7 @@ public final class Aplicacion {
                 TemaVisual.instalar();
                 var bienvenida = new PantallaBienvenida(() -> {
                     var ingreso = new PanelIngresarPaciente(motivos);
-                    var lista = new ListaPacientes();
+                    var lista = new ListaPacientes(motivos);
                     var busqueda = new BuscarPacientes();
                     var monitoreo = new Monitoreo();
                     var puestos = new PuestosAtencion();

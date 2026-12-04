@@ -276,7 +276,7 @@ public final class BuscarPacientes extends JPanel {
         var edad = paciente.edadEn(hoy);
         String valorEdad = edad.isPresent() ? edad.getAsInt() + " años" : "Fecha pendiente";
         String nacimiento = Validacion.mostrarNacimiento(paciente.getFechaNacimiento());
-        encabezado.add(dato("EDAD / NACIMIENTO", edad.isPresent() ? valorEdad + " · " + nacimiento : valorEdad, 1), c);
+        encabezado.add(dato("EDAD / NACIMIENTO", edad.isPresent() ? valorEdad + "\n" + nacimiento : valorEdad, 2), c);
         c.gridx = 3;
         c.weightx = .37;
         c.insets = new Insets(0, 0, 0, 0);

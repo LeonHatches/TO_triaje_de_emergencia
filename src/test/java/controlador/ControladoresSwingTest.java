@@ -17,10 +17,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JTable;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
+import objetos.Paciente.Documento;
+import objetos.Paciente.TipoDocumento;
 import objetos.PacienteTriaje;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -58,7 +62,7 @@ class ControladoresSwingTest {
         var cambiosCola = new LinkedBlockingQueue<Integer>();
 
         var vistas = enEdt(() -> {
-            var cola = new ListaPacientes();
+            var cola = new ListaPacientes(motivos);
             var tabla = buscar(cola, JTable.class);
             tabla.getModel().addTableModelListener(evento -> {
                 if (!SwingUtilities.isEventDispatchThread()) {
@@ -103,6 +107,43 @@ class ControladoresSwingTest {
         assertTrue(enEdt.get());
         assertFalse(enEdt(() -> botonAtender(vistas.cola).isEnabled()));
     }
+
+    @Test
+    void usaElTipoSeleccionadoEnAdmisionYExpediente() throws Exception {
+        var base = new BaseSQLite(temporal.resolve("identidad.sqlite"));
+        var pacientes = new PacientesSQLite(base);
+        var triajeSql = new TriajeSQLite(base);
+        var eventos = new EventosTriaje();
+        var reloj = Clock.fixed(Instant.parse("2026-11-26T18:30:00Z"), ZoneOffset.UTC);
+        var triaje = new ServicioTriaje(pacientes, triajeSql,
+                referencia -> new ColaAtencionTreap(PrioridadTriaje.porUrgencia(referencia)), eventos, reloj);
+        var servicioPacientes = new ServicioPacientes(pacientes, new AtencionesSQLite(base), triajeSql);
+        triaje.registrar("Paciente", "DNI", "01/01/2000", "Domicilio", dni("00000001"), 301);
+        triaje.registrar("Paciente", "Pasaporte", "21/05/2000", "Domicilio",
+                new Documento(TipoDocumento.PASAPORTE, "00000001"), 301);
+        var motivos = triaje.motivos();
+
+        var vistas = enEdt(() -> {
+            var ingreso = new PanelIngresarPaciente(motivos);
+            var busqueda = new BuscarPacientes();
+            new PacienteController(servicioPacientes, triaje, eventos, ingreso, busqueda);
+            for (var vista : java.util.List.of(ingreso, busqueda)) {
+                var tipo = buscar(vista, JComboBox.class);
+                assertEquals(TipoDocumento.DNI, tipo.getSelectedItem());
+                tipo.setSelectedItem(TipoDocumento.PASAPORTE);
+                var numero = buscar(vista, JTextField.class);
+                numero.setText("00000001");
+                numero.postActionEvent();
+            }
+            return new ConsultaIdentidad(ingreso, busqueda);
+        });
+        esperar(() -> enEdt(() -> componentes(vistas.ingreso).filter(JTextField.class::isInstance)
+                .map(JTextField.class::cast).anyMatch(campo -> "21/05/2000".equals(campo.getText()))));
+        esperar(() -> enEdt(() -> componentes(vistas.busqueda).filter(JTextArea.class::isInstance)
+                .map(JTextArea.class::cast).anyMatch(campo -> campo.getText().contains("21/05/2000"))));
+    }
+
+    private record ConsultaIdentidad(PanelIngresarPaciente ingreso, BuscarPacientes busqueda) {}
 
     private record Vistas(ListaPacientes cola, BuscarPacientes busqueda, JTable tabla) {}
 

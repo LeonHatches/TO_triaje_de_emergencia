@@ -56,9 +56,7 @@ public final class ServicioTriaje {
     }
 
     private void ingresar(Paciente paciente, boolean nuevo, Integer codigo) {
-        int codigoMotivo = Validacion.requerido(codigo, "Selecciona un motivo de atención.");
-        Motivo motivo = motivos().stream().filter(item -> item.codigo() == codigoMotivo).findFirst()
-                .orElseThrow(() -> new OperacionInvalidaException("El motivo de atención no existe."));
+        Motivo motivo = motivo(Validacion.requerido(codigo, "Selecciona un motivo de atención."));
         repositorio.ingresar(paciente, nuevo, motivo, LocalDateTime.now(reloj));
         if (nuevo) {
             eventos.publicar(EventosTriaje.Tipo.PACIENTE_REGISTRADO, paciente.getDocumento());
@@ -66,8 +64,19 @@ public final class ServicioTriaje {
         eventos.publicar(EventosTriaje.Tipo.EPISODIO_ENCOLADO, paciente.getDocumento());
     }
 
+    private Motivo motivo(int codigo) {
+        return motivos().stream().filter(item -> item.codigo() == codigo).findFirst()
+                .orElseThrow(() -> new OperacionInvalidaException("El motivo seleccionado no existe."));
+    }
+
     public LocalDateTime ahora() {
         return LocalDateTime.now(reloj);
+    }
+
+    public void reevaluar(long id, int codigo, String justificacion) {
+        Motivo criterio = motivo(codigo);
+        String razon = Validacion.texto(justificacion, "Justificación");
+        reevaluar(id, criterio.triaje(), criterio.prioridad(), criterio.descripcion() + " · " + razon);
     }
 
     public void reevaluar(long id, int nivel, int prioridad, String razon) {

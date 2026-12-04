@@ -66,11 +66,7 @@ public final class PanelIngresarPaciente extends JPanel {
         setBackground(LIENZO);
         add(cabecera("Admisión"), BorderLayout.NORTH);
 
-        motivos = new JComboBox<>(catalogo.toArray(Motivo[]::new));
-        motivos.setRenderer(new MotivoRenderer());
-        motivos.setMaximumRowCount(9);
-        motivos.setPreferredSize(new Dimension(355, 40));
-        motivos.setMinimumSize(new Dimension(170, 35));
+        motivos = selectorDeMotivos(catalogo);
         motivos.getAccessibleContext().setAccessibleName("Motivo de atención");
         nacimiento.putClientProperty("JTextField.placeholderText", "dd/mm/aaaa");
 
@@ -403,6 +399,18 @@ public final class PanelIngresarPaciente extends JPanel {
             datos.add(IndicadorTriaje.prioridad(elegido.prioridad()));
             clasificacion.add(datos);
         }
+    }
+
+    static JComboBox<Motivo> selectorDeMotivos(List<Motivo> catalogo) {
+        var selector = new JComboBox<>(catalogo.toArray(Motivo[]::new));
+        selector.setRenderer(new MotivoRenderer());
+        selector.setMaximumRowCount(9);
+        selector.setPreferredSize(new Dimension(355, 40));
+        selector.setMinimumSize(new Dimension(170, 35));
+        selector.setSelectedIndex(-1);
+        selector.addActionListener(e -> selector.setToolTipText(
+                selector.getSelectedItem() instanceof Motivo motivo ? motivo.descripcion() : null));
+        return selector;
     }
 
     private static final class MotivoRenderer extends JPanel implements ListCellRenderer<Motivo> {

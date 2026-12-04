@@ -73,7 +73,7 @@ public final class TriajeController {
         vista.pedirReevaluacion(episodio).ifPresent(cambio -> {
             vista.mostrarReevaluando(true);
             EjecutorSwing.ejecutar(() -> {
-                triaje.reevaluar(episodio.id(), cambio.nivel(), cambio.prioridad(), cambio.motivo());
+                triaje.reevaluar(episodio.id(), cambio.codigo(), cambio.justificacion());
                 return null;
             }, ignorado -> vista.mostrarReevaluando(false), mensaje -> {
                 vista.mostrarReevaluando(false);
